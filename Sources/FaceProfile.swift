@@ -2,11 +2,16 @@ import Foundation
 
 /// A single, normalized numeric descriptor. No frames, names, or passwords.
 struct FaceProfile: Equatable {
+    // Distinct namespace from Vision request revisions. The pinned LUT reaches
+    // the "certain" probability (0.9505) at its first qualifying bin, 0.52.
+    static let adaRevision: UInt64 = 0x4144414600010001
+    static let adaFloor: Float = 0.52
+    var isAdaFace: Bool { revision == Self.adaRevision }
     let revision: UInt64
     let vector: [Float]
 
     init?(revision: UInt64, values: [Float]) {
-        guard revision > 0, (64...4096).contains(values.count),
+        guard revision > 0, revision != Self.adaRevision || values.count == 512, (64...4096).contains(values.count),
             values.allSatisfy({ $0.isFinite })
         else { return nil }
         let length = sqrt(values.reduce(Float.zero) { $0 + $1 * $1 })
@@ -29,11 +34,13 @@ struct FaceProfile: Equatable {
         }
         self.init(revision: UInt64(littleEndian: header), values: values)
     }
-    // This uncalibrated similarity filter is for displaying a comparison only.
+    func similarity(_ sample: FaceProfile) -> Float? {
+        guard sample.revision == revision && sample.vector.count == vector.count else { return nil }
+        return zip(vector, sample.vector).reduce(Float.zero) { $0 + $1.0 * $1.1 }
+    }
     func resembles(_ sample: FaceProfile) -> Bool {
-        guard sample.revision == revision && sample.vector.count == vector.count else { return false }
-        let cosine = zip(vector, sample.vector).reduce(Float.zero) { $0 + $1.0 * $1.1 }
-        return cosine >= 0.77
+        guard let cosine = similarity(sample) else { return false }
+        return cosine >= (isAdaFace ? Self.adaFloor : 0.77)
     }
     static func combine(_ samples: [FaceProfile]) -> FaceProfile? {
         guard let first = samples.first, samples.count >= 3, samples.allSatisfy(first.resembles)
@@ -61,6 +68,7 @@ struct FaceSequence {
     private(set) var direction: Direction
     private(set) var blinkFirst: Bool
     private let reference: FaceProfile?
+    var usesRecognizeMe: Bool { reference?.isAdaFace ?? true }
     private var lastTime: Double?
     private var lastSample = -Double.infinity
     private var holdStart: Double?

@@ -8,6 +8,9 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/EdgePad.app"
 mkdir -p "$out"
 mkdir -p "$temp/modules" "$app/Contents/MacOS" "$app/Contents/Resources"
+bash Tools/prepare-models.sh
+ditto --noextattr --norsrc build/RecognizeMe "$app/Contents/Resources/RecognizeMe"
+ditto --noextattr --norsrc ThirdParty/RecognizeMe "$app/Contents/Resources/RecognizeMe/Licenses"
 cp Info.plist "$app/Contents/"
 mkdir -p "$temp/EdgePad.iconset"
 swiftc -module-cache-path "$temp/modules" Tools/Icon.swift -o "$temp/Icon"

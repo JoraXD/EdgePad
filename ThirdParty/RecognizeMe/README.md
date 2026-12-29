@@ -1,0 +1,7 @@
+# RecognizeMe in EdgePad 1.11.0
+
+This local build adapts parts of [RecognizeMe](https://github.com/RyoShiori/RecognizeMe) by Ryo (RyouDYFZ), copyright 2026. The imported Swift code is GPL-3.0-only. See COPYING and LICENSES.md. On 2026-12-29 EdgePad adapted the five-point extraction and transform from Pipeline/Models/FaceAligner.swift and the expanded crop and scalar conversion from Pipeline/AntiSpoofing/AntiSpoofCoreMLProvider.swift in RecognizeCrops.swift. It uses a single Vision observation and Core Graphics rasterization. The adapter runs local Core ML inference and checks four observations. It does not run the upstream agent, installer, updater, password handling or lock screen.
+
+Model files come from the [1.9.0 arm64 release](https://github.com/RyoShiori/RecognizeMe/releases/tag/v1.9.0), commit 848745cc95c8aef8571500a95767831d619304fe. Tools/prepare-models.sh verifies the package digest and SHA256SUMS pins each extracted resource. The original weights and calibration data have separate non-commercial research and educational terms. See FacePrintArcFace-NOTICE.md and AntiSpoofLiveness-LICENSE.txt. Do not treat this combined build as MIT or ship the bundled models commercially.
+
+EdgePad uses the 0.52 cosine bin from calibration_lut.json for AdaFace and the 0.53 median log_cosine cutoff from manifest.json for AntiSpoofLiveness. The legacy Vision filter retains its original threshold. Upstream accuracy estimates do not transfer to this application. Use the on-device trial workflow to evaluate real performance.

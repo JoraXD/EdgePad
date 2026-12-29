@@ -144,6 +144,7 @@ import Foundation
             csv.split(separator: "\n").allSatisfy {
                 $0.split(separator: ",", omittingEmptySubsequences: false).count == 20
             }, "column alignment")
+        check(log.csv(trained: true, recognize: true).contains("recognize+local,print"), "RecognizeMe CSV")
         check(csv.contains("local,print,4,1,1,1,1,1,1,1,2.0,0.25"), "CSV separation")
         check(!csv.contains("vector") && !csv.contains("tint") && !csv.contains("pulse"), "no signals in CSV")
     }

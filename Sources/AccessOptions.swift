@@ -22,6 +22,7 @@ struct AccessOptions: View {
         case train = "Обучить модель и начать новую серию?"
         case erase = "Удалить модель и статистику?"
         case counters = "Обнулить статистику?"
+        case upgrade = "Перейти на RecognizeMe?"
         case profile = "Удалить профиль лица?"
         case samples = "Удалить собранные образцы?"
         var id: String { rawValue }
@@ -32,6 +33,7 @@ struct AccessOptions: View {
                 "При успешном обучении текущая модель и счётчики будут заменены. Сохрани нужные итоги в CSV заранее."
             case .counters: "Счётчики всех сценариев будут очищены. Профиль и модель останутся."
             case .samples: "Исчезнут только примеры для следующего обучения."
+            case .upgrade: "После успешной записи новый профиль заменит старый. Модель обучения, примеры и статистика сбросятся. При отмене всё сохранится."
             case .profile: "Также удалятся модель, примеры обучения и статистика."
             }
         }
@@ -49,7 +51,7 @@ struct AccessOptions: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "EdgePad-Results.csv"
-        let summary = model.log.csv(trained: model.trained)
+        let summary = model.log.csv(trained: model.trained, recognize: model.hasProfile && !model.legacyProfile)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try summary.write(to: url, atomically: true, encoding: .utf8) } catch { nav.fileError = true }
     }
@@ -127,11 +129,12 @@ struct AccessOptions: View {
                     case .counters: model.clearLog()
                     case .samples: model.discardTraining()
                     case .profile: model.begin(.remove)
+                    case .upgrade: model.begin(.upgrade)
                     }
                 }
                 return Alert(
                     title: Text(item.rawValue), message: Text(item.detail),
-                    primaryButton: .destructive(Text(item == .train ? "Обучить" : "Удалить"), action: action),
+                    primaryButton: .destructive(Text(item == .train ? "Обучить" : item == .upgrade ? "Продолжить" : "Удалить"), action: action),
                     secondaryButton: .cancel(Text("Отмена")))
             }
     }
@@ -144,6 +147,10 @@ struct AccessOptions: View {
                 .font(.system(size: 44, weight: .light)).foregroundStyle(success ? Color.mint : Color.secondary)
             Text(model.confirming ? "Ожидаю подтверждения macOS" : headline).font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Text(model.legacyProfile ? "Профиль Vision" :
+                "RecognizeMe · AdaFace и проверка живого лица")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if model.confirming {
                 ProgressView().controlSize(.small)
             } else {
@@ -153,6 +160,9 @@ struct AccessOptions: View {
                     Button(model.hasProfile ? "Сравнить лицо" : "Создать профиль") {
                         model.begin(model.hasProfile ? .compare : .enroll)
                     }.buttonStyle(.borderedProminent).controlSize(.large)
+                }
+                if model.legacyProfile && !needsPermission {
+                    Button("Перейти на RecognizeMe") { nav.ask = .upgrade }.buttonStyle(.link)
                 }
                 HStack(spacing: 16) {
                     if !needsPermission { Button("Только моргание") { model.begin() } }

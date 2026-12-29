@@ -51,6 +51,8 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private var probeFinished = false
     private var lastProbeBox: CGRect?
     private var probeStarted: Double?
+    private var recognition: RecognizeMe?
+    private var evidence = [RecognizeObservation]()
     private var firstPrint: FaceProfile?
     private var lastCameraTime: Double?
     private var completed = false
@@ -98,34 +100,56 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     func start() {
         queue.async { [self] in
             guard !stopped else { return }
-            guard
-                let camera = AVCaptureDevice.default(
-                    .builtInWideAngleCamera, for: .video, position: .unspecified),
-                camera.deviceType == .builtInWideAngleCamera, camera.isConnected, !camera.isSuspended,
-                !camera.isContinuityCamera,
-                let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input)
-            else {
-                send(.failed("Встроенная камера недоступна"))
-                return
+            if sequence?.usesRecognizeMe == true {
+                guard #available(macOS 15, *), let root = Bundle.main.resourceURL else {
+                    send(.failed("Для RecognizeMe нужна macOS 15 или новее."))
+                    return
+                }
+                let folder = root.appendingPathComponent("RecognizeMe")
+                do {
+                    recognition = try RecognizeMe(directory: folder)
+                } catch {
+                    do { recognition = try RecognizeMe(directory: folder, units: .cpuOnly) }
+                    catch {
+                        send(.failed("Не удалось загрузить модели RecognizeMe. Проверь сборку EdgePad."))
+                        return
+                    }
+                }
             }
-            session.addInput(input)
-            if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
-            let output = AVCaptureVideoDataOutput()
-            output.alwaysDiscardsLateVideoFrames = true
-            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-            guard session.canAddOutput(output) else {
-                send(.failed("Нет видеосигнала"))
-                return
-            }
-            session.addOutput(output)
-            output.setSampleBufferDelegate(self, queue: queue)
-            if let c = output.connection(with: .video), c.isVideoMirroringSupported {
-                c.automaticallyAdjustsVideoMirroring = false
-                c.isVideoMirrored = false
-            }
-            session.startRunning()
-            if !session.isRunning { send(.failed("Камера занята")) }
+            // Let any cancellation queued during warmup run before camera startup.
+            queue.async { [self] in openCamera() }
         }
+    }
+
+    private func openCamera() {
+        guard !stopped else { return }
+        guard
+            let camera = AVCaptureDevice.default(
+                .builtInWideAngleCamera, for: .video, position: .unspecified),
+            camera.deviceType == .builtInWideAngleCamera, camera.isConnected, !camera.isSuspended,
+            !camera.isContinuityCamera,
+            let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input)
+        else {
+            send(.failed("Встроенная камера недоступна"))
+            return
+        }
+        session.addInput(input)
+        if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        guard session.canAddOutput(output) else {
+            send(.failed("Нет видеосигнала"))
+            return
+        }
+        session.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: queue)
+        if let c = output.connection(with: .video), c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = false
+        }
+        session.startRunning()
+        if !session.isRunning { send(.failed("Камера занята")) }
     }
 
     func displayed(_ cue: LightCue) {
@@ -142,6 +166,22 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private func failMeasurement(_ text: String = "Попытка прервана. Держи лицо в кадре.") {
         completed = true
         send(.failed(text))
+    }
+
+    private func descriptor(_ image: CVPixelBuffer, face: VNFaceObservation, collect: Bool = false) -> FaceProfile? {
+        guard sequence?.usesRecognizeMe == true else {
+            return FaceDescriptor.extract(image, face: face)
+        }
+        guard let recognition else { return nil }
+        do {
+            guard let (identity, frame) = try recognition.sample(image, face: face, includeSurface: collect)
+            else { return nil }
+            if let frame { evidence.append(frame) }
+            return identity
+        } catch {
+            failMeasurement("Ошибка расчёта RecognizeMe. Повтори проверку.")
+            return nil
+        }
     }
 
     private func illuminate(_ image: CVPixelBuffer, _ face: VNFaceObservation, at time: Double) {
@@ -164,8 +204,8 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
         if probeStarted == nil {
             if !training {
-                guard let first = FaceDescriptor.extract(image, face: face) else {
-                    failMeasurement("Vision не смог получить признаки лица. Проверь свет или повтори попытку.")
+                guard let first = descriptor(image, face: face) else {
+                    if !completed { send(.center) }
                     return
                 }
                 firstPrint = first
@@ -200,9 +240,9 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 return
             }
             guard sequence != nil, let firstPrint,
-                let after = FaceDescriptor.extract(image, face: face), firstPrint.resembles(after)
+                let after = descriptor(image, face: face), firstPrint.resembles(after)
             else {
-                failMeasurement("Не удалось подтвердить непрерывность съёмки.")
+                if !completed { failMeasurement("Не удалось подтвердить непрерывность съёмки.") }
                 return
             }
             send(.scanning)
@@ -300,7 +340,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             return
         }
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-        if probe != nil || probeFinished {
+        if sequence != nil || probe != nil || probeFinished {
             guard timestamp.isFinite, lastCameraTime.map({ timestamp > $0 }) ?? true else {
                 failMeasurement("Сбой временных меток камеры.")
                 return
@@ -425,16 +465,18 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     private func advance(_ buffer: CVPixelBuffer, face: VNFaceObservation, yaw: Double, at time: Double) {
         guard var current = sequence else { return }
+        if current.samples.isEmpty { evidence.removeAll(keepingCapacity: true) }
         current.observe(yaw: yaw, at: time, blinked: blink.phase == .complete) {
-            let value = FaceDescriptor.extract(buffer, face: face)
+            let value = descriptor(buffer, face: face, collect: true)
             missingPrints = value == nil ? missingPrints + 1 : 0
             return value
         }
+        guard !completed else { return }
         sequence = current
         blink.reset()
         guard missingPrints < 5 else {
             completed = true
-            send(.failed("Не удалось получить признаки лица. Проверь освещение и поддержку Vision."))
+            send(.failed("Не видны черты лица. Посмотри прямо в камеру и проверь свет."))
             return
         }
         switch current.phase {
@@ -451,6 +493,16 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             if let firstPrint, !firstPrint.resembles(profile) {
                 send(.mismatch)
                 return
+            }
+            if current.usesRecognizeMe {
+                guard evidence.map(\.identity) == current.samples else {
+                    send(.failed("Не хватает кадров для проверки."))
+                    return
+                }
+                guard RecognizeObservation.passes(evidence) else {
+                    send(.blocked(.classifier))
+                    return
+                }
             }
             receiveProfile(profile)
         case .rejected:

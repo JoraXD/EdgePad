@@ -97,14 +97,14 @@ struct TrialLog: Codable, Equatable {
         totals[kind.rawValue, default: TrialCounts()].record(result, elapsed: seconds, report: report)
     }
     var empty: Bool { totals.isEmpty }
-    func csv(trained: Bool) -> String {
+    func csv(trained: Bool, recognize: Bool = false) -> String {
         var lines = [
             "version,model,scenario,complete,match,mismatch,light_reject,model_reject,timeout,invalid,cancelled,mean_seconds,error_rate,probes,light_pass,model_tested,model_pass,flow_available,periodicity_available,mean_frame_level"
         ]
         for kind in TrialKind.allCases {
             let item = self[kind]
             let columns =
-                ["1.10.1", trained ? "local" : "light", kind.rawValue]
+                ["1.11.0", (recognize ? "recognize+" : "") + (trained ? "local" : "light"), kind.rawValue]
                 + [
                     item.completed, item.matched, item.mismatched, item.light, item.classifier,
                     item.timeouts, item.invalid, item.cancelled,

@@ -6,7 +6,7 @@ EdgePad is a macOS menu bar utility for the built-in MacBook trackpad. Hold **�
 
 Two shortcuts keep the desktop uncluttered. Click the menu bar arrow to find hidden icons, or hold **⌘V** to retrieve an earlier copy. Gestures, the tray and clipboard history have independent switches.
 
-**1.10.1 · macOS 14+ · Apple silicon build · Russian interface**
+**1.11.0 · macOS 14+ · Apple silicon build · Russian interface**
 The tray requires macOS 27 and a supported system service. The other features can run without it.
 
 ## Get started
@@ -120,11 +120,13 @@ Move the window to the MacBook display and center your face in the circle. Hold 
 
 Capture starts on demand. Time limits for enrollment, training measurements and comparison are 25, 22 and 38 seconds respectively. Leaving the app or the **Вход** section, closing the window, locking the screen or sleeping stops capture. EdgePad requests a built-in wide-angle camera and excludes Continuity Camera. Device selection alone cannot attest to the source of the frames.
 
-[Presentation.swift](Sources/Presentation.swift) measures cheek and forehead color response, local motion, texture and highlights. Green-channel periodicity is diagnostic only. It never affects a decision and does not measure heart rate. Ambient light, screen placement and camera auto-adjustments can affect results. [LocalClassifier.swift](Sources/LocalClassifier.swift) learns from your examples. No validated pretrained classifier is bundled. Labels and sample diversity matter. Failure to load an existing model stops comparison.
+[Presentation.swift](Sources/Presentation.swift) measures cheek and forehead color response, local motion, texture and highlights. Green-channel periodicity is diagnostic only. It never affects a decision and does not measure heart rate. Ambient light, screen placement and camera auto-adjustments can affect results. [LocalClassifier.swift](Sources/LocalClassifier.swift) learns from your examples. It is separate from the bundled AntiSpoofLiveness model. Labels and sample diversity matter. Failure to load an existing model stops comparison.
 
 The local, non-synchronizing login keychain holds the face template. App preferences store fitted model parameters and aggregate counters. EdgePad never records or transmits frames, raw color traces or the Mac password. **Удалить профиль** removes the template, model, training samples and counts. Exported CSV files remain. Under **Итоги**, clear counters separately or reset the model and results together.
 
-[FaceDescriptor.swift](Sources/FaceDescriptor.swift) uses an undocumented Vision request. Check lighting and camera permission if feature extraction fails. A system update can break the request. [FaceProfile.swift](Sources/FaceProfile.swift) checks the model revision and compares normalized feature vectors. Similarity and lighting thresholds lack independent validation. **A match is a local comparison result only.** It never unlocks macOS, types a password or grants access to the clipboard. Recorded or generated video may still match.
+New profiles use [RecognizeMe](ThirdParty/RecognizeMe/README.md) five-point alignment, AdaFace identity comparison and AntiSpoofLiveness checks across four frames surrounding the movement prompts. Frozen sequences are rejected. Thresholds have no independent validation in EdgePad. A high-quality video may still match. A match never unlocks the Mac or types a password.
+
+Old profiles keep the legacy Vision request. Use **Вход → Лицо → Перейти на RecognizeMe**, authenticate with macOS and enroll again. Cancelling leaves the old template in place. Successful replacement clears the personal classifier, training examples and statistics. Export CSV first if needed. New profiles use the `recognize+` prefix in the CSV model field.
 
 ## Troubleshooting
 
@@ -138,7 +140,7 @@ The local, non-synchronizing login keychain holds the face template. App prefere
 
 ## Build and test
 
-Use Xcode or Command Line Tools with macOS SDK 26 or newer. No third-party packages are required. From the project root, run
+Use Xcode or Command Line Tools with macOS SDK 26 or newer. New profiles and model tests require macOS 15+. Save the [RecognizeMe 1.9.0 arm64 package](https://github.com/RyoShiori/RecognizeMe/releases/download/v1.9.0/RecognizeMe-1.9.0-arm64.pkg) in Downloads or set `RECOGNIZEME_PKG` to its path. No installation is required. The script verifies the digest and extracts the models. This is a non-commercial research and educational build. See [terms](ThirdParty/RecognizeMe/README.md). From the project root, run
 
 ```sh
 ./test.sh

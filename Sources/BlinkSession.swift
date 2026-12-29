@@ -28,7 +28,7 @@ final class BlinkSession: NSObject, ObservableObject {
 
     @Published var settingsUnavailable = false
 
-    enum Action { case blink, enroll, compare, remove, train }
+    enum Action { case blink, enroll, upgrade, compare, remove, train }
     @Published private(set) var log = TrialLog()
     @Published private(set) var training = TrainingSet()
     @Published private(set) var fitting = false
@@ -126,12 +126,16 @@ final class BlinkSession: NSObject, ObservableObject {
         persist()
     }
     @Published private(set) var hasProfile = UserDefaults.standard.bool(forKey: "face.enrolled")
+    @Published private(set) var legacyProfile = UserDefaults.standard.bool(forKey: "face.enrolled")
+        && !UserDefaults.standard.bool(forKey: "face.ada")
     @Published private(set) var confirming = false
     private var context: LAContext?
     private var action: Action = .blink
     private var reference: FaceProfile?
 
-    private func markEnrolled(_ value: Bool) {
+    private func markEnrolled(_ value: Bool, ada: Bool = false) {
+        legacyProfile = value && !ada
+        UserDefaults.standard.set(value && ada, forKey: "face.ada")
         hasProfile = value
         UserDefaults.standard.set(value, forKey: "face.enrolled")
     }
@@ -181,7 +185,7 @@ final class BlinkSession: NSObject, ObservableObject {
                 status = .failed("Модель недоступна. Открой «Обучение».")
                 return
             }
-        case (.blink, nil), (.remove, nil), (.enroll, nil): break
+        case (.blink, nil), (.remove, nil), (.enroll, nil), (.upgrade, nil): break
         default: return
         }
         captureWindow = settingsWindow
@@ -205,7 +209,12 @@ final class BlinkSession: NSObject, ObservableObject {
         let owner = LAContext()
         context = owner
         confirming = true
-        let reason = requested == .remove ? "Удалить профиль лица из EdgePad" : "Создать профиль лица в EdgePad"
+        let reason: String
+        switch requested {
+        case .remove: reason = "Удалить профиль лица из EdgePad"
+        case .upgrade: reason = "Заменить профиль Vision после новой проверки лица в EdgePad"
+        default: reason = "Создать профиль лица в EdgePad"
+        }
         owner.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] accepted, _ in
             DispatchQueue.main.async {
                 guard let self, self.token == id else { return }
@@ -237,8 +246,13 @@ final class BlinkSession: NSObject, ObservableObject {
                 // A missing Keychain item must not leave the previous owner's metrics in a new series.
                 clearStudy()
             }
-            markEnrolled(saved != nil)
+            markEnrolled(saved != nil, ada: saved?.isAdaFace == true)
             switch action {
+            case .upgrade:
+                guard let saved, !saved.isAdaFace else {
+                    finish(.failed("Профиль Vision не найден."))
+                    return
+                }
             case .enroll:
                 guard saved == nil else {
                     finish(.failed("Профиль уже создан"))
@@ -369,10 +383,16 @@ final class BlinkSession: NSObject, ObservableObject {
                     }
                     self.cancel()
                     switch requested {
-                    case .enroll:
+                    case .enroll, .upgrade:
                         do {
-                            try FaceStore.add(profile)
-                            self.markEnrolled(true)
+                            guard profile.isAdaFace else { throw FaceStore.Failure.invalid }
+                            if requested == .upgrade {
+                                try FaceStore.replaceLegacy(with: profile)
+                                self.clearStudy()
+                            } else {
+                                try FaceStore.add(profile)
+                            }
+                            self.markEnrolled(true, ada: profile.isAdaFace)
                             self.status = .registered
                         } catch { self.status = .failed("Не удалось сохранить профиль в Связке ключей") }
                     case .compare: self.status = .matched

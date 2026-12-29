@@ -32,6 +32,16 @@ enum FaceStore {
         guard code == errSecSuccess else { throw Failure.keychain(code) }
     }
 
+    // A cancelled or failed enrollment must leave the previous item intact.
+    static func replaceLegacy(with profile: FaceProfile) throws {
+        guard profile.isAdaFace, let previous = try load(), !previous.isAdaFace else {
+            throw Failure.invalid
+        }
+        let changes = [kSecValueData as String: profile.data]
+        let code = SecItemUpdate(key as CFDictionary, changes as CFDictionary)
+        guard code == errSecSuccess else { throw Failure.keychain(code) }
+    }
+
     static func remove() throws {
         let code = SecItemDelete(key as CFDictionary)
         guard code == errSecSuccess || code == errSecItemNotFound else { throw Failure.keychain(code) }

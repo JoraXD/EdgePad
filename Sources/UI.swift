@@ -121,7 +121,7 @@ struct SettingsView: View {
         case 6: return "Обработка на этом Mac"
         case 5: return "История очищается при блокировке"
         case 4: return "Правый клик по стрелке открывает настройки"
-        case 3: return "EdgePad 1.10.1"
+        case 3: return "EdgePad 1.11.0"
         default: return "Профили переключаются автоматически"
         }
     }
