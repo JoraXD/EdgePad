@@ -1,0 +1,358 @@
+import SwiftUI
+
+extension Zone {
+    var tint: Color {
+        switch self {
+        case .light: return Color(red:1,green:0.76,blue:0.34)
+        case .sound: return Color(red:0.42,green:0.81,blue:1)
+        case .seek: return Color(red:0.50,green:0.92,blue:0.74)
+        case .zoom: return Color(red:0.72,green:0.69,blue:1)
+        case .undo,.cut,.marker: return .white
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder func edgeGlass(_ radius:CGFloat = 18) -> some View {
+        if #available(macOS 26,*) {
+            self.glassEffect(.regular,in:RoundedRectangle(cornerRadius:radius,style:.continuous))
+        } else {
+            self.background(.regularMaterial,in:RoundedRectangle(cornerRadius:radius))
+        }
+    }
+}
+
+struct Pad: View {
+    @ObservedObject var model: Controller
+    private var layout: PadLayout { model.pads[model.selected] }
+    private func region(_ zone:Zone,_ w:CGFloat,_ h:CGFloat) -> some View {
+        let active = model.active == zone
+        let selected = model.page == 2 && model.selection == zone
+        let on = layout.enabled(zone,model.selected) && (zone != .seek || model.profiles[model.selected].enabled || layout.isCustom(zone,true) || layout.isCustom(zone,false))
+        let color = on ? zone.tint : Color.white.opacity(0.55)
+        let name = on ? layout.name(zone,model.selected) : "Выкл."
+        return Button {
+            model.selection = zone
+            model.page = 2
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius:12).fill(color.opacity(active ? 0.44 : selected ? 0.23 : on ? 0.11 : 0.04))
+                RoundedRectangle(cornerRadius:12).strokeBorder(color.opacity(selected ? 1:0.28),lineWidth:selected ? 2:1)
+                if zone.horizontal {
+                    HStack(spacing:8) {
+                        Image(systemName:"arrow.left")
+                        Image(systemName:zone.symbol)
+                        Text(name).lineLimit(1).minimumScaleFactor(0.65)
+                        Image(systemName:"arrow.right")
+                    }.font(.system(size:12,weight:.medium))
+                } else {
+                    VStack(spacing:8) {
+                        Image(systemName:"chevron.up").font(.caption2)
+                        Image(systemName:zone.symbol).font(.system(size:16))
+                        if zone.middle {
+                            Text(name).font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.62)
+                        }
+                        if !zone.middle || layout.action(zone,false,model.selected) != .off {
+                            Image(systemName:"chevron.down").font(.caption2)
+                        }
+                    }
+                }
+            }.foregroundStyle(color).frame(width:max(1,w-5),height:max(1,h-5)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(zone.position + " · " + name).help("Настроить · " + zone.position)
+    }
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let left = w*layout.size(.light,model.width), right = w*layout.size(.sound,model.width)
+            let top = h*layout.size(.zoom,model.width), bottom = h*layout.size(.seek,model.width)
+            let mw = w-left-right, mh = h-top-bottom
+            let first = mw*layout.first, second = mw*layout.second
+            ZStack {
+                region(.light,left,h).position(x:left/2,y:h/2)
+                region(.sound,right,h).position(x:w-right/2,y:h/2)
+                region(.zoom,mw,top).position(x:left+mw/2,y:top/2)
+                region(.seek,mw,bottom).position(x:left+mw/2,y:h-bottom/2)
+                region(.undo,first,mh).position(x:left+first/2,y:top+mh/2)
+                region(.cut,second-first,mh).position(x:left+(first+second)/2,y:top+mh/2)
+                region(.marker,mw-second,mh).position(x:left+(second+mw)/2,y:top+mh/2)
+                if let p = model.location {
+                    Circle().fill(.white).frame(width:13,height:13).shadow(radius:4)
+                        .position(x:p.x*w,y:(1-p.y)*h).allowsHitTesting(false)
+                }
+            }
+        }.frame(width:390,height:220).padding(6)
+            .background(LinearGradient(colors:[Color(red:0.11,green:0.15,blue:0.21),Color(white:0.065)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:19))
+            .edgeGlass(19)
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var m: Controller
+
+    private func option<T>(_ key: WritableKeyPath<SeekOptions,T>) -> Binding<T> {
+        Binding(get: { m.profiles[m.selected][keyPath:key] }, set: { newValue in
+            var opts = m.profiles[m.selected]
+            opts[keyPath:key] = newValue
+            m.profiles[m.selected] = opts
+        })
+    }
+
+    var explanation: String {
+        if m.testing { return "Проверка имитирует выбранный профиль. Звук, яркость и позиция остаются без изменений." }
+        let opt = m.profiles[m.selected]
+        if !opt.enabled { return "В этом профиле нижний край отключён. Яркость и громкость работают как обычно." }
+        switch opt.route {
+        case .auto:
+            switch m.selected {
+            case .general: return "Общие настройки действуют во всех приложениях без индивидуальных настроек."
+            case .browser: return "Кликни по видео. Шаг стрелок зависит от сайта. Выбери плеер, чтобы вместо видео перематывать музыку."
+            case .player: return "Музыка, Spotify и VLC используют автоматизацию. QuickTime и IINA получают стрелки, остальные — команду «Сейчас играет»."
+            case .premiere,.resolve: return "Кликни по таймлайну. Медленное движение отправляет одиночные стрелки для точной работы по кадрам."
+            }
+        case .arrows: return "Кликни по плееру или таймлайну. Один шаг соответствует одному нажатию ← или →."
+        case .system: return "Системная команда «Сейчас играет». Некоторые плееры меняют шаг или игнорируют её."
+        default: return "Запусти выбранный плеер. При первом жесте разреши управление им в разделе «Автоматизация»."
+        }
+    }
+
+    private var footer: String {
+        if m.testing { return "Проверка · \(m.selected.title)" }
+        switch m.page {
+        case 6: return "Обработка на этом Mac"
+        case 5: return "История очищается при блокировке"
+        case 4: return "Правый клик по стрелке открывает настройки"
+        case 3: return "EdgePad 1.10.1"
+        default: return "Профили переключаются автоматически"
+        }
+    }
+
+    private var basic: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Grid(horizontalSpacing:12,verticalSpacing:14) {
+                GridRow {
+                    Text("Ширина зон").gridColumnAlignment(.leading).help("Ширина по умолчанию для краёв без индивидуальной настройки")
+                    Slider(value:$m.width,in:0.12...0.26,step:0.01)
+                    Text("\(Int((100*m.width).rounded()))%").monospacedDigit().frame(width:40,alignment:.trailing)
+                }
+                GridRow {
+                    Text("Скорость").help("Чувствительность всех трёх жестов")
+                    Slider(value:$m.gain,in:0.5...2.0,step:0.1)
+                    Text(String(format:"%.1f×",m.gain)).monospacedDigit().frame(width:40,alignment:.trailing)
+                }
+                GridRow {
+                    Text("Индикатор")
+                    Picker("Индикатор",selection:$m.overlay) {
+                        ForEach(Overlay.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }.labelsHidden().pickerStyle(.segmented).gridCellColumns(2)
+                }
+            }
+            HStack(spacing:8) {
+                IndicatorStatus(indicator:m.bezel, overlay:m.overlay)
+                Spacer()
+                Button { m.previewLevel(.light) } label: { Image(systemName:Zone.light.symbol).accessibilityLabel("Показать яркость") }
+                Button { m.previewLevel(.sound) } label: { Image(systemName:Zone.sound.symbol).accessibilityLabel("Показать громкость") }
+            }.controlSize(.small).disabled(m.overlay == .off)
+            Divider()
+            HStack {
+                Toggle("Тактильная отдача",isOn:$m.haptics)
+                    .help("При перемотке и по всей шкале громкости и яркости")
+                Spacer()
+                Button("Попробовать") {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment,performanceTime:.now)
+                }.controlSize(.small).disabled(!m.haptics)
+            }
+            HStack {
+                Toggle("Звук при изменении громкости",isOn:$m.clicks)
+                Spacer()
+                Button { m.feedback.preview() } label: {
+                    Image(systemName:"speaker.wave.2").accessibilityLabel("Послушать щелчок")
+                }.controlSize(.small).help("Послушать щелчок")
+            }
+        }.toggleStyle(.checkbox)
+    }
+
+    private var profiles: some View {
+        let p = m.selected
+        let config = m.profiles[p]
+        let keys = config.route == .arrows || (config.route == .auto && (p.editor || p == .browser))
+        return VStack(alignment:.leading,spacing:11) {
+            HStack {
+                Text("Настройки перемотки").font(.headline)
+                Spacer()
+                Button("Сбросить") { m.profiles.reset(p) }
+                    .disabled(p != .general && !m.profiles.custom(p)).controlSize(.small)
+                    .help(p == .general ? "Сбросить общий профиль" : "Использовать общие настройки")
+            }
+            HStack {
+                Toggle("Перемотка",isOn:option(\.enabled))
+                Spacer()
+                Toggle("Ускорение",isOn:option(\.adaptive)).disabled(!config.enabled)
+                    .help("Чем быстрее движение, тем больше шагов. Смена направления сбрасывает ускорение.")
+            }.toggleStyle(.checkbox)
+            Grid(horizontalSpacing:12,verticalSpacing:10) {
+                GridRow {
+                    Text("Управление").gridColumnAlignment(.leading)
+                    Picker("Управление",selection:option(\.route)) {
+                        ForEach(Route.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }.labelsHidden().gridCellColumns(2).frame(maxWidth:.infinity).controlSize(.small)
+                }
+                GridRow {
+                    Text("Скорость")
+                    Slider(value:option(\.speed),in:0.5...2,step:0.1)
+                    Text(String(format:"%.1f×",config.speed)).monospacedDigit().frame(width:40,alignment:.trailing)
+                }
+                GridRow {
+                    Text(keys ? "Шаг" : "Шаг плеера")
+                    if keys {
+                        Text(p.editor ? "По кадрам  ·  ←  →" : "Задаётся плеером  ·  ←  →")
+                            .foregroundStyle(.secondary).gridCellColumns(2)
+                    } else {
+                        Picker("Шаг плеера",selection:option(\.seconds)) {
+                            ForEach([2,5,10,15],id:\.self) { Text("\($0) с").tag($0) }
+                        }.labelsHidden().pickerStyle(.segmented).gridCellColumns(2)
+                    }
+                }
+            }.disabled(!config.enabled)
+            Text(explanation).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading)
+        }
+    }
+    var body: some View {
+        VStack(spacing:10) {
+            HStack(spacing:9) {
+                Text("EdgePad").font(.system(size:22,weight:.semibold,design:.rounded))
+                Spacer()
+                Circle().fill(!m.running ? Color.orange : m.enabled ? Color.green : Color.secondary).frame(width:7,height:7)
+                Text(!m.running ? "Нет подключения" : m.enabled ? "Жесты" : "Жесты на паузе").foregroundStyle(.secondary)
+                Toggle("Жесты",isOn:$m.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            }
+            HStack(spacing:10) {
+                Picker("Раздел",selection:Binding(get:{ m.page >= 3 ? m.page : -1 },set:{ m.page = $0 == -1 ? 0 : $0 })) {
+                    Text("Трекпад").tag(-1)
+                    Text("Трей").tag(4)
+                    Text("Буфер").tag(5)
+                    Text("Вход").tag(6)
+                    Text("Система").tag(3)
+                }.labelsHidden().pickerStyle(.segmented).controlSize(.small)
+            }.frame(width:402)
+            if m.page == 3 {
+                AppOptions(m:m).padding(14).frame(maxWidth:.infinity,minHeight:518,alignment:.topLeading).edgeGlass()
+            } else if m.page == 6 {
+                AccessOptions(model:BlinkSession.shared).padding(14).edgeGlass()
+            } else if m.page == 5 {
+                ClipboardOptions(model:Clipboard.shared).padding(14).edgeGlass()
+            } else if m.page == 4 {
+                TraySettings(tray:Tray.shared).padding(14).edgeGlass()
+            } else {
+                Picker("Настройки",selection:$m.page) {
+                    Text("Отклик").tag(0)
+                    Text("Перемотка").tag(1)
+                    Text("Зоны").tag(2)
+                }.labelsHidden().pickerStyle(.segmented).controlSize(.small)
+                HStack {
+                    Picker("Профиль",selection:$m.selected) {
+                        ForEach(Profile.allCases,id:\.self) { group in
+                            Label(group.title,systemImage:group.icon).tag(group)
+                        }
+                    }.frame(width:235)
+                    Spacer()
+                    Text("⌘  +  жест").font(.callout.weight(.medium)).padding(.horizontal,12).padding(.vertical,6).edgeGlass(15)
+                }
+                Pad(model:m)
+                HStack {
+                    Text(m.testing ? (m.message ?? m.levels) : "Нажми на зону, чтобы изменить её")
+                        .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer()
+                    Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }
+                        .disabled(!m.enabled && !m.testing).controlSize(.small)
+                }
+                Group {
+                    switch m.page {
+                    case 0: basic
+                    case 1: profiles
+                    case 2: ZoneEditor(m:m)
+                    default: EmptyView()
+                    }
+                }.frame(maxWidth:.infinity,minHeight:202,alignment:.topLeading).padding(14).edgeGlass()
+            }
+            if !m.running || !m.access {
+                HStack(spacing:10) {
+                    Image(systemName: m.running ? "hand.raised" : "exclamationmark.triangle").foregroundStyle(.orange)
+                    Text(m.running ? "Нет доступа к управлению. Если он уже включён, удали EdgePad из списка и добавь снова." : "Нет сигнала от трекпада. Попробуй подключиться снова.")
+                        .font(.callout).fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:0)
+                    VStack(spacing:6) {
+                        Button(m.running ? "Настроить" : "Повторить") {
+                            if m.running { m.permissions() } else { m.connect() }
+                        }
+                        if m.running {
+                            Button("В Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                            }
+                        }
+                    }.controlSize(.small)
+                }.padding(11).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            }
+            Divider()
+            HStack {
+                Text(footer)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Выйти") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
+            }.font(.callout)
+        }.padding(.horizontal,24).padding(.vertical,15).frame(width:450).background(.ultraThinMaterial)
+    }
+}
+
+private class Feedback: ObservableObject {
+    @Published var text = ""
+    var zone: Zone = .sound
+    var value: Double?
+    var warning = false
+}
+private struct Indicator: View {
+    @ObservedObject var f: Feedback
+    var body: some View {
+        HStack(spacing:13) {
+            Image(systemName:f.warning ? "exclamationmark.circle" : f.zone.symbol)
+                .font(.system(size:18)).foregroundStyle(f.warning ? Color.orange : f.zone.tint)
+            VStack(alignment:.leading,spacing:6) {
+                Text(f.text).font(.system(size:13,weight:.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                if let x = f.value {
+                    GeometryReader { g in
+                        ZStack(alignment:.leading) {
+                            Capsule().fill(.white.opacity(0.18))
+                            Capsule().fill(f.zone.tint).frame(width:g.size.width*x)
+                        }
+                    }.frame(height:4)
+                }
+            }
+        }.padding(.horizontal,19).frame(width:264,height:60)
+         .foregroundStyle(.white).background(.black.opacity(0.84),in:RoundedRectangle(cornerRadius:19))
+    }
+}
+final class HUD {
+    static let shared = HUD()
+    private let f = Feedback()
+    private let panel = NSPanel(contentRect:NSMakeRect(0,0,264,60),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    private var hide: Timer?
+    init() {
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.contentView = NSHostingView(rootView:Indicator(f:f))
+    }
+    func show(_ zone: Zone,_ text: String,_ level: Double?,_ warning: Bool) {
+        guard let screen = NSScreen.main else { return }
+        f.zone = zone; f.value = level; f.warning = warning; f.text = text
+        panel.setFrameOrigin(NSPoint(x:screen.frame.midX-132,y:screen.visibleFrame.minY+64))
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        hide?.invalidate()
+        hide = Timer.scheduledTimer(withTimeInterval: warning ? 1.8:0.85,repeats:false) { [weak self] _ in
+            self?.panel.orderOut(nil)
+        }
+    }
+}

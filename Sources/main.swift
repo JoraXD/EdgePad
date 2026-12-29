@@ -1,0 +1,78 @@
+import SwiftUI
+
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let m = Controller.shared
+    private var item: NSStatusItem!
+    private var window: NSWindow!
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        item = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName:"rectangle.and.hand.point.up.left",accessibilityDescription:"EdgePad")
+                ?? NSImage(systemSymbolName:"command",accessibilityDescription:"EdgePad")
+            button.toolTip = "EdgePad"
+            button.target = self
+            button.sendAction(on:[.leftMouseUp,.rightMouseUp])
+            button.action = #selector(statusClick)
+            Tray.shared.settings = { [weak self] in self?.showSettings() }
+            Tray.shared.attach(button)
+        }
+        let host = NSHostingController(rootView:SettingsView(m:m))
+        host.sizingOptions = [.preferredContentSize,.minSize]
+        window = NSWindow(contentViewController:host)
+        window.title = "EdgePad"
+        window.styleMask = [.titled,.closable,.fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        BlinkSession.shared.settingsWindow = window
+        m.launchStatus()
+        m.connect()
+        Clipboard.shared.start()
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(wake),name:NSWorkspace.didWakeNotification,object:nil)
+        window.center()
+        // Login window launches should stay in the menu bar.
+        let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword:0x70726474)?.enumCodeValue == 0x6c676974
+        if !login { showSettings() }
+    }
+    func applicationWillTerminate(_ notification: Notification) { BlinkSession.shared.cancel(); Tray.shared.stop() }
+    @objc func statusClick() {
+        if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { showSettings() }
+        else { Tray.shared.show() }
+    }
+    @objc func wake() {
+        Tray.shared.refresh()
+        m.cancel()
+        DispatchQueue.main.asyncAfter(deadline:.now()+1) { self.m.connect() }
+    }
+    @objc func showSettings() {
+        Tray.shared.close()
+        m.launchStatus()
+        m.check()
+        m.visible = true
+        NSApp.activate(ignoringOtherApps:true)
+        window.makeKeyAndOrderFront(nil)
+    }
+    func windowDidResignKey(_ notification: Notification) { m.stopRecording() }
+    func windowDidBecomeKey(_ notification: Notification) {
+        m.launchStatus()
+        BlinkSession.shared.windowBecameActive()
+    }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        BlinkSession.shared.windowBecameActive()
+    }
+    func windowWillClose(_ notification: Notification) {
+        BlinkSession.shared.cancel()
+        m.visible = false
+        m.testing = false
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings(); return true
+    }
+}
+let app = NSApplication.shared
+let delegate = App()
+app.setActivationPolicy(.accessory)
+app.delegate = delegate
+app.run()

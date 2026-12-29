@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>EdgePad</string>
+<key>CFBundleIconFile</key><string>EdgePad.icns</string>
+<key>CFBundleName</key><string>EdgePad</string>
+<key>CFBundleIdentifier</key><string>ru.justsurp.EdgePad</string>
+<key>CFBundleDevelopmentRegion</key><string>ru</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>1.10.1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>EdgePad перематывает выбранный плеер, когда ты проводишь пальцем вдоль нижнего края трекпада с зажатой ⌘.</string>
+<key>NSInputMonitoringUsageDescription</key><string>EdgePad распознаёт жесты на трекпаде при удержании ⌘.</string>
+<key>NSCameraUsageDescription</key><string>EdgePad по твоей команде проверяет движения и сравнивает лицо с локальным профилем. При регистрации в Связке ключей сохраняется числовой шаблон. Видео не записывается.</string>
+</dict></plist>

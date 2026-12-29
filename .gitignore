@@ -1,0 +1,19 @@
+.DS_Store
+/build/
+/DerivedData/
+*.app/
+*.zip
+*.o
+.swiftpm/
+.build/
+*.xcuserstate
+xcuserdata/
+.env
+*.p12
+*.mobileprovision
+*.key
+
+# Keep local presentation data out of source archives.
+EdgePad-Results*.csv
+*.mlmodel
+*.mlmodelc/

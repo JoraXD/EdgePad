@@ -1,0 +1,132 @@
+import Foundation
+
+/// A single, normalized numeric descriptor. No frames, names, or passwords.
+struct FaceProfile: Equatable {
+    let revision: UInt64
+    let vector: [Float]
+
+    init?(revision: UInt64, values: [Float]) {
+        guard revision > 0, (64...4096).contains(values.count),
+            values.allSatisfy({ $0.isFinite })
+        else { return nil }
+        let length = sqrt(values.reduce(Float.zero) { $0 + $1 * $1 })
+        guard length.isFinite && length > 1e-6 else { return nil }
+        self.revision = revision
+        vector = values.map { $0 / length }
+    }
+
+    var data: Data {
+        var header = revision.littleEndian
+        var output = withUnsafeBytes(of: &header) { Data($0) }
+        vector.withUnsafeBytes { output.append(contentsOf: $0) }
+        return output
+    }
+    init?(data: Data) {
+        guard (264...16392).contains(data.count), data.count.isMultiple(of: 4) else { return nil }
+        let header = data.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+        let values = data.withUnsafeBytes { raw in
+            stride(from: 8, to: data.count, by: 4).map { raw.loadUnaligned(fromByteOffset: $0, as: Float.self) }
+        }
+        self.init(revision: UInt64(littleEndian: header), values: values)
+    }
+    // This uncalibrated similarity filter is for displaying a comparison only.
+    func resembles(_ sample: FaceProfile) -> Bool {
+        guard sample.revision == revision && sample.vector.count == vector.count else { return false }
+        let cosine = zip(vector, sample.vector).reduce(Float.zero) { $0 + $1.0 * $1.1 }
+        return cosine >= 0.77
+    }
+    static func combine(_ samples: [FaceProfile]) -> FaceProfile? {
+        guard let first = samples.first, samples.count >= 3, samples.allSatisfy(first.resembles)
+        else { return nil }
+        var values = first.vector
+        for other in samples.dropFirst() {
+            for index in values.indices { values[index] += other.vector[index] }
+        }
+        return FaceProfile(revision: first.revision, values: values)
+    }
+}
+
+/// Each attempt requires a centred face and two actions in random order.
+/// A directed turn must be held briefly and followed by a return to centre.
+/// The descriptor is sampled before and after the movements.
+struct FaceSequence {
+    enum Direction: CaseIterable { case left, right }
+    enum Phase: Equatable {
+        case start, blink
+        case turn(Direction)
+        case recenter, finish, complete, rejected
+    }
+    private(set) var phase: Phase = .start
+    private(set) var samples: [FaceProfile] = []
+    private(set) var direction: Direction
+    private(set) var blinkFirst: Bool
+    private let reference: FaceProfile?
+    private var lastTime: Double?
+    private var lastSample = -Double.infinity
+    private var holdStart: Double?
+    private var streak = 0
+
+    init(
+        reference: FaceProfile?, direction: Direction = Bool.random() ? .left : .right,
+        blinkFirst: Bool = .random()
+    ) {
+        self.reference = reference
+        self.direction = direction
+        self.blinkFirst = blinkFirst
+    }
+
+    mutating func interrupt() { self = FaceSequence(reference: reference) }
+
+    mutating func observe(yaw: Double, at time: Double, blinked: Bool, sample: () -> FaceProfile?) {
+        guard phase != .complete, phase != .rejected else { return }
+        guard yaw.isFinite && time.isFinite else {
+            interrupt()
+            return
+        }
+        if let lastTime, time <= lastTime || time - lastTime > 0.45 {
+            interrupt()
+            return
+        }
+        lastTime = time
+        let front = abs(yaw) <= 0.15
+        switch phase {
+        case .start, .finish:
+            guard front, time - lastSample > 0.13 else { return }
+            guard let value = sample() else { return }
+            if let original = reference, !original.resembles(value) {
+                phase = .rejected
+                return
+            }
+            if let first = samples.first, !first.resembles(value) {
+                phase = .rejected
+                return
+            }
+            lastSample = time
+            samples.append(value)
+            if samples.count == 2 { phase = blinkFirst ? .blink : .turn(direction) }
+            if samples.count == 4 { phase = .complete }
+        case .blink:
+            guard front && blinked else { return }
+            phase = blinkFirst ? .turn(direction) : .finish
+        case .turn(let side):
+            // In an unmirrored camera buffer a turn to the user's left
+            // moves the nose towards the right side of the image.
+            let delta = side == .left ? yaw : -yaw
+            guard delta >= 0.26 else {
+                holdStart = nil
+                streak = 0
+                return
+            }
+            if holdStart == nil { holdStart = time }
+            streak += 1
+            if streak >= 2 && time - (holdStart ?? time) >= 0.075 {
+                phase = .recenter
+                streak = 0
+            }
+        case .recenter:
+            streak = front ? streak + 1 : 0
+            if streak >= 2 { phase = blinkFirst ? .finish : .blink }
+        case .complete, .rejected: return
+        }
+    }
+}
