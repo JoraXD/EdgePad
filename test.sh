@@ -18,3 +18,6 @@ swiftc -module-cache-path "$temp/modules" Sources/Presentation.swift Sources/Tri
 
 swiftc -module-cache-path "$temp/modules" Sources/FaceProfile.swift Sources/RecognizeCrops.swift Sources/RecognizeMe.swift Tests/RecognizeChecks.swift -o "$temp/RecognizeChecks"
 "$temp/RecognizeChecks" build/RecognizeMe
+
+swiftc -module-cache-path "$temp/modules" Sources/CurrentLock.swift Sources/LockScreenUnlockGate.swift Sources/UnlockPolicy.swift Sources/UnlockStore.swift Sources/FaceProfile.swift Sources/FaceStore.swift Tests/UnlockChecks.swift -o "$temp/UnlockChecks"
+"$temp/UnlockChecks"

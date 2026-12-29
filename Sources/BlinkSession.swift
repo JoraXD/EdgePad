@@ -233,6 +233,10 @@ final class BlinkSession: NSObject, ObservableObject {
         guard id == token else { return }
         do {
             if action == .remove {
+                guard FaceUnlock.shared.disable() else {
+                    finish(.failed("Не удалось удалить пароль автовхода. Повтори удаление."))
+                    return
+                }
                 try FaceStore.remove()
                 markEnrolled(false)
                 cancel()

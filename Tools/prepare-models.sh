@@ -5,6 +5,19 @@ cd "$(dirname "$0")/.."
 dest="$PWD/build/RecognizeMe"
 pkg="${RECOGNIZEME_PKG:-$HOME/Downloads/RecognizeMe-1.9.0-arm64.pkg}"
 if [[ -d "$dest" ]] && (cd "$dest" && shasum -a 256 -c --quiet ../../ThirdParty/RecognizeMe/SHA256SUMS); then exit 0; fi
+# A built EdgePad bundle also carries the pinned resources. Copy only data,
+# never executable files, and check all model files before returning.
+for source in "../EdgePad.app/Contents/Resources/RecognizeMe" "/Applications/EdgePad.app/Contents/Resources/RecognizeMe"; do
+    if [[ -d "$source" ]] && (cd "$source" && shasum -a 256 -c --quiet "$OLDPWD/ThirdParty/RecognizeMe/SHA256SUMS"); then
+        mkdir -p "$dest"
+        while read -r hash file; do
+            mkdir -p "$dest/$(dirname "$file")"
+            cp "$source/$file" "$dest/$file"
+        done < ThirdParty/RecognizeMe/SHA256SUMS
+        (cd "$dest" && shasum -a 256 -c --quiet ../../ThirdParty/RecognizeMe/SHA256SUMS)
+        exit 0
+    fi
+done
 if [[ ! -f "$pkg" ]]; then
     echo "Download https://github.com/RyoShiori/RecognizeMe/releases/download/v1.9.0/RecognizeMe-1.9.0-arm64.pkg to Downloads or set RECOGNIZEME_PKG. See ThirdParty/RecognizeMe for non-commercial terms." >&2
     exit 1

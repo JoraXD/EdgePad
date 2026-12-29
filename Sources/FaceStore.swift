@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import LocalAuthentication
 
 /// One non-synchronizing login keychain item for this Mac user. The classic
 /// macOS keychain works for a locally signed app without a provisioning team.
@@ -12,8 +13,13 @@ enum FaceStore {
         kSecAttrSynchronizable as String: false,
     ]
 
-    static func load() throws -> FaceProfile? {
+    static func load(interactive: Bool = true) throws -> FaceProfile? {
         var query = key
+        if !interactive {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        }
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?

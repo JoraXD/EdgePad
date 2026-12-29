@@ -6,6 +6,7 @@ struct AccessOptions: View {
     @ObservedObject var model: BlinkSession
     enum Page: String, CaseIterable {
         case face = "Лицо"
+        case unlock = "Замок"
         case learn = "Обучение"
         case test = "Проверка"
         case results = "Итоги"
@@ -34,7 +35,7 @@ struct AccessOptions: View {
             case .counters: "Счётчики всех сценариев будут очищены. Профиль и модель останутся."
             case .samples: "Исчезнут только примеры для следующего обучения."
             case .upgrade: "После успешной записи новый профиль заменит старый. Модель обучения, примеры и статистика сбросятся. При отмене всё сохранится."
-            case .profile: "Также удалятся модель, примеры обучения и статистика."
+            case .profile: "Также удалятся пароль автовхода EdgePad, модель, примеры обучения и статистика."
             }
         }
     }
@@ -110,6 +111,7 @@ struct AccessOptions: View {
             } else {
                 switch nav.page {
                 case .face: profile
+                case .unlock: FaceUnlockView(model: model)
                 case .learn: training
                 case .test: trial
                 case .results: results
@@ -177,7 +179,7 @@ struct AccessOptions: View {
             )
             .font(.callout).frame(maxWidth: .infinity, alignment: .leading).fixedSize(
                 horizontal: false, vertical: true)
-            Text("Шаблон хранится в Связке ключей. Видео не записывается. Совпадение не разблокирует Mac.")
+            Text("Шаблон хранится в Связке ключей. Видео не записывается. Автовход настраивается во вкладке «Замок».")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()

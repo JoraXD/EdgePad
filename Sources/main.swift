@@ -30,13 +30,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         m.launchStatus()
         m.connect()
         Clipboard.shared.start()
+        FaceUnlock.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(wake),name:NSWorkspace.didWakeNotification,object:nil)
         window.center()
         // Login window launches should stay in the menu bar.
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword:0x70726474)?.enumCodeValue == 0x6c676974
         if !login { showSettings() }
     }
-    func applicationWillTerminate(_ notification: Notification) { BlinkSession.shared.cancel(); Tray.shared.stop() }
+    func applicationWillTerminate(_ notification: Notification) { FaceUnlock.shared.stop(); BlinkSession.shared.cancel(); Tray.shared.stop() }
     @objc func statusClick() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { showSettings() }
         else { Tray.shared.show() }
@@ -63,6 +64,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         BlinkSession.shared.windowBecameActive()
     }
     func windowWillClose(_ notification: Notification) {
+        FaceUnlock.shared.cancelSetup()
         BlinkSession.shared.cancel()
         m.visible = false
         m.testing = false

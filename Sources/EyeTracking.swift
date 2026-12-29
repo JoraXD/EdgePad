@@ -45,6 +45,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private let report: (Status) -> Void
     private var sequence: FaceSequence?
     private var probe: LightProbe?
+    private let canCapture: () -> Bool
     private let training: Bool
     private let classifier: LocalClassifier?
     private let measured: ((ProbeReport) -> Void)?
@@ -80,8 +81,10 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         sequence: FaceSequence? = nil, probe: LightProbe? = nil, training: Bool = false,
         classifier: LocalClassifier? = nil, measured: ((ProbeReport) -> Void)? = nil,
         receiveProfile: ((FaceProfile) -> Void)? = nil,
+        canCapture: @escaping () -> Bool = { true },
         report: @escaping (Status) -> Void
     ) {
+        self.canCapture = canCapture
         self.sequence = sequence
         self.probe = probe
         self.training = training
@@ -122,7 +125,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     }
 
     private func openCamera() {
-        guard !stopped else { return }
+        guard !stopped && canCapture() else { return }
         guard
             let camera = AVCaptureDevice.default(
                 .builtInWideAngleCamera, for: .video, position: .unspecified),
@@ -148,6 +151,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             c.automaticallyAdjustsVideoMirroring = false
             c.isVideoMirrored = false
         }
+        guard canCapture() else { return }
         session.startRunning()
         if !session.isRunning { send(.failed("Камера занята")) }
     }
@@ -339,6 +343,10 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         else {
             return
         }
+        if sequence?.lockAttempt == true && !canCapture() {
+            failMeasurement("Попытка остановлена")
+            return
+        }
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sample).seconds
         if sequence != nil || probe != nil || probeFinished {
             guard timestamp.isFinite, lastCameraTime.map({ timestamp > $0 }) ?? true else {
@@ -372,6 +380,10 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
         let faces = request.results ?? []
         guard faces.count == 1, let face = faces.first else {
+            if sequence?.lockAttempt == true && (faces.count > 1 || sequence?.samples.isEmpty == false) {
+                failMeasurement("Лицо потеряно или в кадре несколько человек")
+                return
+            }
             if probeStarted != nil {
                 if faces.count > 1 || now - (lastSeen ?? now) >= 0.18 { failMeasurement() }
                 return
@@ -420,6 +432,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             return
         }
         if let step = sequence?.phase {
+            if step == .rejected { failMeasurement("Потеряно отслеживание лица"); return }
             guard let yaw = face.yaw?.doubleValue, abs(face.pitch?.doubleValue ?? 0) < 0.44 else {
                 send(.center)
                 return
@@ -499,7 +512,9 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                     send(.failed("Не хватает кадров для проверки."))
                     return
                 }
-                guard RecognizeObservation.passes(evidence) else {
+                guard RecognizeObservation.passes(evidence),
+                      !current.lockAttempt || evidence.allSatisfy({ $0.live >= 0.53 })
+                else {
                     send(.blocked(.classifier))
                     return
                 }

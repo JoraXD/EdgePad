@@ -6,7 +6,7 @@ EdgePad is a macOS menu bar utility for the built-in MacBook trackpad. Hold **�
 
 Two shortcuts keep the desktop uncluttered. Click the menu bar arrow to find hidden icons, or hold **⌘V** to retrieve an earlier copy. Gestures, the tray and clipboard history have independent switches.
 
-**1.11.0 · macOS 14+ · Apple silicon build · Russian interface**
+**1.12.0 · macOS 14+ · Apple silicon build · Russian interface**
 The tray requires macOS 27 and a supported system service. The other features can run without it.
 
 ## Get started
@@ -94,6 +94,18 @@ Open **Вход → Лицо → Touch ID и пароль** (Sign in → Touch I
 
 **Только моргание** (Blink only) runs for up to 15 seconds without reading or creating a template. Look at the camera until the ring turns green, then blink. If a quick blink is missed, close both eyes for half a second and reopen them.
 
+### Optional lock screen unlock
+
+This experimental feature is off by default. It runs inside EdgePad on macOS 15+ for an existing local login session. It needs no separate RecognizeMe application or helper. First login after restart and FileVault remain under macOS control.
+
+1. Enroll a RecognizeMe profile in **Вход → Лицо**, or upgrade the old Vision profile. Check the comparison first.
+2. Choose **Вход → Замок → Проверить без пароля**. Within one minute press **⌃⌘Q**, wait a second, move the pointer and blink while facing the active camera. After a few seconds unlock manually. Check the result in **Замок**. This mode checks recognition and secure field availability without accessing the password or testing text delivery.
+3. To enable, type your local account password into the secure field, click **Сохранить пароль и включить** and authenticate with macOS. EdgePad verifies the current user's password once at setup and stores it in the local login Keychain, bound to the profile. A new build or a permission change may require reauthorization.
+4. After waking, look into the camera and blink. After manual locking first wait a second and move the trackpad or click. EdgePad must be running. Use **Система** for launch at login.
+5. Use **Выключить и удалить пароль** to stop monitoring and delete EdgePad's password item. If the password changes or submission is unconfirmed, disable and set up again. Clear any partially entered characters manually.
+
+A lock attempt lasts up to 12 seconds. It requires a blink and four matching frames, with AntiSpoofLiveness on each. Turning and the light probe belong to foreground tests. Submission requires an empty focused secure field in Apple-signed loginwindow. An unavailable field or OS refusal requires manual login. No global input or clipboard fallback is used. A standard RGB camera can be fooled by video, and enabling this feature lets EdgePad retrieve the password. Live testing is necessary on the target Mac.
+
 ### Test photos and video
 
 Move the window to the MacBook display and center your face in the circle. Hold still for a five-second neutral interval and six gradual changes in the window’s background color. The app leaves display brightness alone. If the light response is too weak, move closer and reduce backlighting. **Остановить** stops capture.
@@ -118,13 +130,13 @@ Move the window to the MacBook display and center your face in the circle. Hold 
 
 ### Privacy and limits
 
-Capture starts on demand. Time limits for enrollment, training measurements and comparison are 25, 22 and 38 seconds respectively. Leaving the app or the **Вход** section, closing the window, locking the screen or sleeping stops capture. EdgePad requests a built-in wide-angle camera and excludes Continuity Camera. Device selection alone cannot attest to the source of the frames.
+Foreground capture starts on demand. Time limits for enrollment, training measurements and comparison are 25, 22 and 38 seconds respectively. Leaving the app or the **Вход** section, closing the window, locking the screen or sleeping stops foreground capture. EdgePad requests a built-in wide-angle camera and excludes Continuity Camera. Device selection alone cannot attest to the source of the frames.
 
 [Presentation.swift](Sources/Presentation.swift) measures cheek and forehead color response, local motion, texture and highlights. Green-channel periodicity is diagnostic only. It never affects a decision and does not measure heart rate. Ambient light, screen placement and camera auto-adjustments can affect results. [LocalClassifier.swift](Sources/LocalClassifier.swift) learns from your examples. It is separate from the bundled AntiSpoofLiveness model. Labels and sample diversity matter. Failure to load an existing model stops comparison.
 
-The local, non-synchronizing login keychain holds the face template. App preferences store fitted model parameters and aggregate counters. EdgePad never records or transmits frames, raw color traces or the Mac password. **Удалить профиль** removes the template, model, training samples and counts. Exported CSV files remain. Under **Итоги**, clear counters separately or reset the model and results together.
+The local, non-synchronizing login keychain holds the face template. App preferences store fitted model parameters and aggregate counters. Only opt-in unlock stores the Mac password in the local Keychain. No frames or raw color traces are recorded. No frames, signals or password are transmitted over the network. **Удалить профиль** removes the saved EdgePad password, template, model, training samples and counts. Exported CSV files remain. Under **Итоги**, clear counters separately or reset the model and results together.
 
-New profiles use [RecognizeMe](ThirdParty/RecognizeMe/README.md) five-point alignment, AdaFace identity comparison and AntiSpoofLiveness checks across four frames surrounding the movement prompts. Frozen sequences are rejected. Thresholds have no independent validation in EdgePad. A high-quality video may still match. A match never unlocks the Mac or types a password.
+New profiles use [RecognizeMe](ThirdParty/RecognizeMe/README.md) five-point alignment, AdaFace identity comparison and AntiSpoofLiveness checks across four frames surrounding the movement prompts. Frozen sequences are rejected. Thresholds have no independent validation in EdgePad. A high-quality video may still match. An in-app comparison never triggers unlock.
 
 Old profiles keep the legacy Vision request. Use **Вход → Лицо → Перейти на RecognizeMe**, authenticate with macOS and enroll again. Cancelling leaves the old template in place. Successful replacement clears the personal classifier, training examples and statistics. Export CSV first if needed. New profiles use the `recognize+` prefix in the CSV model field.
 
@@ -140,7 +152,7 @@ Old profiles keep the legacy Vision request. Use **Вход → Лицо → П�
 
 ## Build and test
 
-Use Xcode or Command Line Tools with macOS SDK 26 or newer. New profiles and model tests require macOS 15+. Save the [RecognizeMe 1.9.0 arm64 package](https://github.com/RyoShiori/RecognizeMe/releases/download/v1.9.0/RecognizeMe-1.9.0-arm64.pkg) in Downloads or set `RECOGNIZEME_PKG` to its path. No installation is required. The script verifies the digest and extracts the models. This is a non-commercial research and educational build. See [terms](ThirdParty/RecognizeMe/README.md). From the project root, run
+Use Xcode or Command Line Tools with macOS SDK 26 or newer. New profiles and model tests require macOS 15+. Place the extracted `EdgePad.app` next to the `EdgePad` source directory or in `/Applications` to reuse its verified model resources. Otherwise save the [RecognizeMe 1.9.0 arm64 package](https://github.com/RyoShiori/RecognizeMe/releases/download/v1.9.0/RecognizeMe-1.9.0-arm64.pkg) in Downloads or set `RECOGNIZEME_PKG` to its path. No installation is required. The script verifies the digest and extracts the models. This is a non-commercial research and educational build. See [terms](ThirdParty/RecognizeMe/README.md). From the project root, run
 
 ```sh
 ./test.sh

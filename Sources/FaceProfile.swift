@@ -68,6 +68,12 @@ struct FaceSequence {
     private(set) var direction: Direction
     private(set) var blinkFirst: Bool
     private let reference: FaceProfile?
+    private(set) var lockAttempt = false
+    init?(unlock reference: FaceProfile) {
+        guard reference.isAdaFace else { return nil }
+        self.init(reference: reference, blinkFirst: true)
+        lockAttempt = true
+    }
     var usesRecognizeMe: Bool { reference?.isAdaFace ?? true }
     private var lastTime: Double?
     private var lastSample = -Double.infinity
@@ -83,7 +89,13 @@ struct FaceSequence {
         self.blinkFirst = blinkFirst
     }
 
-    mutating func interrupt() { self = FaceSequence(reference: reference) }
+    mutating func interrupt() {
+        if lockAttempt {
+            if !samples.isEmpty { phase = .rejected } else { lastTime = nil }
+            return
+        }
+        self = FaceSequence(reference: reference)
+    }
 
     mutating func observe(yaw: Double, at time: Double, blinked: Bool, sample: () -> FaceProfile?) {
         guard phase != .complete, phase != .rejected else { return }
@@ -101,7 +113,8 @@ struct FaceSequence {
         case .start, .finish:
             guard front, time - lastSample > 0.13 else { return }
             guard let value = sample() else { return }
-            if let original = reference, !original.resembles(value) {
+            if let original = reference, !original.resembles(value) ||
+                (lockAttempt && (original.similarity(value) ?? 0) < 0.60) {
                 phase = .rejected
                 return
             }
@@ -115,7 +128,7 @@ struct FaceSequence {
             if samples.count == 4 { phase = .complete }
         case .blink:
             guard front && blinked else { return }
-            phase = blinkFirst ? .turn(direction) : .finish
+            phase = lockAttempt ? .finish : (blinkFirst ? .turn(direction) : .finish)
         case .turn(let side):
             // In an unmirrored camera buffer a turn to the user's left
             // moves the nose towards the right side of the image.

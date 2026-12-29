@@ -104,7 +104,7 @@ struct TrialLog: Codable, Equatable {
         for kind in TrialKind.allCases {
             let item = self[kind]
             let columns =
-                ["1.11.0", (recognize ? "recognize+" : "") + (trained ? "local" : "light"), kind.rawValue]
+                ["1.12.0", (recognize ? "recognize+" : "") + (trained ? "local" : "light"), kind.rawValue]
                 + [
                     item.completed, item.matched, item.mismatched, item.light, item.classifier,
                     item.timeouts, item.invalid, item.cancelled,
