@@ -4,6 +4,9 @@ on:
     branches: [master]
     paths:
       - Info.plist
+      - Sources/**
+      - Tools/**
+      - build.sh
       - .github/workflows/dmg.yml
     tags:
       - 'v*'
