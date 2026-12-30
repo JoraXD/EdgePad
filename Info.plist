@@ -11,7 +11,7 @@
 <key>CFBundleShortVersionString</key><string>1.13.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>EdgePad перематывает выбранный плеер, когда ты проводишь пальцем вдоль нижнего края трекпада или Magic Mouse с зажатой ⌘.</string>
-<key>NSInputMonitoringUsageDescription</key><string>EdgePad распознаёт жесты на трекпаде и Magic Mouse при удержании ⌘.</string>
+<key>NSAppleEventsUsageDescription</key><string>EdgePad перематывает выбранный плеер, когда ты проводишь пальцем вдоль нижнего края трекпада или Magic Mouse с зажатым сочетанием жестов.</string>
+<key>NSInputMonitoringUsageDescription</key><string>EdgePad распознаёт жесты на трекпаде и Magic Mouse при удержании выбранного сочетания.</string>
 <key>NSCameraUsageDescription</key><string>EdgePad сравнивает лицо с локальным профилем по твоей команде и на экране блокировки, если ты включил автовход. При регистрации в Связке ключей сохраняется числовой шаблон. Видео не записывается.</string>
 </dict></plist>

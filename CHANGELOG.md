@@ -2,8 +2,9 @@
 
 ## 1.13.0
 
+- Choose the modifier combination that arms trackpad and Magic Mouse gestures. The default remains ⌘; settings can record another modifier set such as ⌥ or ⌃⌥.
 - Experimental Magic Mouse support with automatic input-device discovery, independent per-app zone layouts and sensitivity, and simultaneous trackpad support.
-- Isolate touch streams; lock the cursor and suppress scrolling during captured Cmd gestures on both surfaces. Release on lift, modifier change, intentional click, cancellation, or watchdog timeout; keep mouse haptics disabled.
+- Isolate touch streams; lock the cursor and suppress scrolling during captured Cmd gestures on both surfaces. Arm the lock on the contact callback so Magic Mouse scrolling cannot leak into the foreground app. A resting mouse finger can start a Cmd swipe without a lift. Trackpad suppression uses a session tap and also drops companion gesture events, and the tap is re-enabled immediately after a timeout. One-finger trackpad motion also warps the cursor back to the gesture anchor, because swallowing mouse-moved events alone does not freeze the pointer. Release on lift, modifier change, intentional click, cancellation, or watchdog timeout; keep mouse haptics disabled.
 - Add device-specific gesture checks and a model-free macOS CI build.
 
 ## 1.12.13

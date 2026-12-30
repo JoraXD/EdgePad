@@ -13,6 +13,13 @@ final class Controller: ObservableObject {
     @Published var mouseWidth = load("mouse.width",0.22) { didSet { store("mouse.width",mouseWidth) } }
     @Published var mouseGain = load("mouse.gain",1.0) { didSet { store("mouse.gain",mouseGain) } }
     @Published var mouseEnabled = load("mouse.enabled",true) { didSet { store("mouse.enabled",mouseEnabled); if testing && selectedSurface == .magicMouse { testing = false }; cancel() } }
+    @Published var hold = GestureHold.restore(UserDefaults.standard.object(forKey:"gesture.hold") as? Int) {
+        didSet {
+            store("gesture.hold", Int(hold.flags))
+            setGestureHold(hold.flags)
+            cancel()
+        }
+    }
     @Published var selectedSurface: InputSurface = .trackpad {
         didSet { stopRecording(); cancel(); message = nil }
     }
@@ -39,6 +46,7 @@ final class Controller: ObservableObject {
     @Published var loginError: String?
     @Published var approval = false
     @Published var recording: Bool?
+    @Published var recordingHold = false
     var recordToken: Any?
     @Published var page = 0 {
         didSet {
@@ -113,9 +121,14 @@ final class Controller: ObservableObject {
     private var currentSurface: InputSurface = .trackpad
     private var refresh: Timer?
 
+    init() { setGestureHold(hold.flags) }
+
     func connect() {
         let mask = refreshTouchDevices { token,kind,count,id,x,y,held in
             let time = ProcessInfo.processInfo.systemUptime
+            // Freeze pointer and scroll immediately. Magic Mouse emits the first
+            // scroll events before the main queue can accept the contact frame.
+            if held && count >= 1 { Pointer.shared.capture() }
             DispatchQueue.main.async {
                 let p = Touch(id:id,x:x,y:y)
                 if let surface = InputSurface(rawValue:kind) {
@@ -146,7 +159,7 @@ final class Controller: ObservableObject {
         Clipboard.shared.check()
         Pointer.shared.ensureTap()
         updateDevices(refreshTouchDevices(nil))
-        if owner.expire(at:ProcessInfo.processInfo.systemUptime) || (owner.token != nil && !commandOnly()) { cancel() }
+        if owner.expire(at:ProcessInfo.processInfo.systemUptime) || (owner.token != nil && !gestureHoldActive()) { cancel() }
     }
     private func updateDevices(_ mask: UInt32) {
         if connectedSurfaces != mask { connectedSurfaces = mask }
@@ -167,14 +180,20 @@ final class Controller: ObservableObject {
         Pointer.shared.release()
     }
     func receive(_ token: UInt64, _ surface: InputSurface, _ count: Int32, _ p: Touch, _ held: Bool, _ time: TimeInterval) {
-        guard !permission.pending else { return }
-        guard ProcessInfo.processInfo.systemUptime-time <= 0.15 else { return }
+        guard !permission.pending else { Pointer.shared.release(); return }
+        if ProcessInfo.processInfo.systemUptime-time > 0.45 {
+            if owner.token == nil || owner.token == token { cancel() }
+            return
+        }
         if owner.expire(at:time) { cancel() }
-        guard enabled, connected(surface), recording == nil, !testing || surface == selectedSurface,
-              surface != .magicMouse || mouseEnabled else { return }
+        guard enabled, connected(surface), recording == nil, !recordingHold, !testing || surface == selectedSurface,
+              surface != .magicMouse || mouseEnabled else {
+            if owner.token == nil || owner.token == token { Pointer.shared.release() }
+            return
+        }
         guard owner.accept(token,count:count,held:held,time:time) else { return }
         if !held || count == 0 { cancel(); return }
-        if !commandOnly() { cancel(); return }
+        if !gestureHoldActive() { cancel(); return }
         let width = surface == .trackpad ? self.width : mouseWidth
         let gain = surface == .trackpad ? self.gain : mouseGain
         let front = NSWorkspace.shared.frontmostApplication
@@ -195,7 +214,9 @@ final class Controller: ObservableObject {
             (!testing && pads.ignores(front?.bundleIdentifier ?? "")) { blocked = true }
         if blocked { Pointer.shared.release(); return }
         gesture.process(p,count:Int(count),enabled:true,width:width,layout:currentLayout,profile:current,surface:surface)
-        if gesture.capturing { Pointer.shared.capture(at:time) }
+        // Keep the trackpad locked for the whole hold+contact, even if a palm
+        // briefly cancels zone recognition. Releasing here is what let scrolling leak.
+        if held && count > 0 { Pointer.shared.capture() }
         else { Pointer.shared.release() }
         if visible && surface == selectedSurface {
             location = count == 1 ? CGPoint(x:p.x,y:p.y) : nil

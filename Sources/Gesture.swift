@@ -23,6 +23,38 @@ enum InputSurface: Int32, CaseIterable {
     var mask: UInt32 { 1 << Int(rawValue) }
 }
 
+// Hold-to-gesture uses modifiers only, so a swipe never types into the foreground app.
+struct GestureHold: Equatable {
+    static let shift: UInt64 = 1 << 17
+    static let control: UInt64 = 1 << 18
+    static let option: UInt64 = 1 << 19
+    static let command: UInt64 = 1 << 20
+    static let function: UInt64 = 1 << 23
+    static let mask = shift | control | option | command | function
+    static let standard = GestureHold(command)
+
+    let flags: UInt64
+    init(_ flags: UInt64 = command) {
+        let cleaned = flags & Self.mask
+        self.flags = cleaned == 0 ? Self.command : cleaned
+    }
+    static func restore(_ stored: Int?) -> GestureHold {
+        guard let stored, stored > 0 else { return standard }
+        return GestureHold(UInt64(stored))
+    }
+    func matches(_ current: UInt64) -> Bool { current & Self.mask == flags }
+    var isStandard: Bool { flags == Self.command }
+    var label: String {
+        var title = ""
+        if flags & Self.function != 0 { title += "fn " }
+        if flags & Self.control != 0 { title += "⌃" }
+        if flags & Self.option != 0 { title += "⌥" }
+        if flags & Self.shift != 0 { title += "⇧" }
+        if flags & Self.command != 0 { title += "⌘" }
+        return title
+    }
+}
+
 // Never combine touch identities from two independent hardware streams.
 struct GestureOwner {
     private(set) var token: UInt64?
@@ -54,6 +86,7 @@ struct PointerCaptureLease {
     func isActive(at time: TimeInterval) -> Bool { time < deadline }
 
     // True when a fresh anchor is required (new gesture or expired stream).
+    // `time` is the current uptime so a delayed contact frame still extends the lease.
     mutating func renew(at time: TimeInterval) -> Bool {
         let fresh = !isActive(at:time)
         deadline = time + Self.duration

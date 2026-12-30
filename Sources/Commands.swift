@@ -36,6 +36,8 @@ extension Controller {
         if let token = recordToken { NSEvent.removeMonitor(token) }
         recordToken = nil
         recording = nil
+        if recordingHold { message = nil }
+        recordingHold = false
     }
     func record(_ positive: Bool) {
         guard !permission.pending else { return }
@@ -59,6 +61,30 @@ extension Controller {
             let chord = Chord(code,title + key,UInt64(flags.rawValue))
             self.stopRecording()
             self.pads[profile,surface].set(slot,positive,.keys(chord))
+            return nil
+        }
+    }
+    func recordHold() {
+        guard !permission.pending else { return }
+        stopRecording()
+        cancel()
+        recordingHold = true
+        message = "Зажми модификаторы и отпусти. Esc отменяет."
+        var held: UInt64 = 0
+        recordToken = NSEvent.addLocalMonitorForEvents(matching:[.flagsChanged,.keyDown]) { [weak self] event in
+            guard let self, self.recordingHold, NSApp.isActive else { return event }
+            if event.type == .keyDown {
+                guard !event.isARepeat else { return nil }
+                if event.keyCode == 53 { self.stopRecording(); self.message = nil; return nil }
+                self.message = "Нужны только модификаторы: ⌃ ⌥ ⇧ ⌘ fn"
+                return nil
+            }
+            let flags = UInt64(event.modifierFlags.intersection([.command,.shift,.option,.control,.function]).rawValue)
+            if flags != 0 { held = flags; return nil }
+            guard held != 0 else { return nil }
+            self.hold = GestureHold(held)
+            self.stopRecording()
+            self.message = nil
             return nil
         }
     }

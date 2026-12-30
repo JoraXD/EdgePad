@@ -174,7 +174,7 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         if showing && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return true }
         if hold.down { return true }
         guard type == .keyDown, flags == .maskCommand, !showing, !suspended,
-              !IsSecureEventInputEnabled(), Controller.shared.recording == nil,
+              !IsSecureEventInputEnabled(), Controller.shared.recording == nil, !Controller.shared.recordingHold,
               let app = NSWorkspace.shared.frontmostApplication, app != .current,
               !Controller.shared.pads.ignores(app.bundleIdentifier ?? ""),
               ClipHistory.canRead([],owner:app.bundleIdentifier ?? "") else { return false }

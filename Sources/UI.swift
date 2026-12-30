@@ -155,7 +155,7 @@ struct SettingsView: View {
             Divider()
             if m.selectedSurface == .magicMouse {
                 Toggle("Жесты Magic Mouse",isOn:$m.mouseEnabled)
-                Text("Удерживай ⌘ до касания одним пальцем. Тактильная отдача недоступна.")
+                Text("Удерживай \(m.hold.label) и проведи одним пальцем. Если палец уже на мыши, жест начнётся после движения. Тактильная отдача недоступна.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack {
@@ -262,7 +262,17 @@ struct SettingsView: View {
                         }
                     }.frame(width:235)
                     Spacer()
-                    Text("⌘  +  жест").font(.callout.weight(.medium)).padding(.horizontal,12).padding(.vertical,6).edgeGlass(15)
+                    HStack(spacing:6) {
+                        Button(m.recordingHold ? "Отмена" : "\(m.hold.label)  +  жест") {
+                            if m.recordingHold { m.stopRecording(); m.message = nil }
+                            else { m.recordHold() }
+                        }
+                        .help("Нажми, чтобы задать своё сочетание для жестов")
+                        if !m.hold.isStandard {
+                            Button("⌘") { m.stopRecording(); m.hold = .standard; m.message = nil }
+                                .help("Вернуть ⌘")
+                        }
+                    }.font(.callout.weight(.medium)).controlSize(.small)
                 }
                 HStack {
                     Picker("Устройство",selection:$m.selectedSurface) {
@@ -275,7 +285,7 @@ struct SettingsView: View {
                 }
                 Pad(model:m)
                 HStack {
-                    Text(m.testing ? (m.message ?? m.levels) : "Нажми на зону, чтобы изменить её")
+                    Text(m.recordingHold ? (m.message ?? "Зажми модификаторы и отпусти. Esc отменяет.") : m.testing ? (m.message ?? m.levels) : "Нажми на зону, чтобы изменить её")
                         .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }

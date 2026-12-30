@@ -56,8 +56,9 @@ struct ZoneEditor: View {
             }
             line(true)
             line(false)
-            Text(m.recording != nil ? "Нажми сочетание в этом окне. Esc отменяет запись." :
-                "Выбери зону на схеме. Удерживай ⌘ и проведи пальцем по стрелке. Своё сочетание срабатывает один раз за жест.")
+            Text(m.recordingHold ? "Зажми модификаторы для жестов и отпусти. Esc отменяет запись." :
+                m.recording != nil ? "Нажми сочетание в этом окне. Esc отменяет запись." :
+                "Выбери зону на схеме. Удерживай \(m.hold.label) и проведи пальцем по стрелке. Своё сочетание срабатывает один раз за жест.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

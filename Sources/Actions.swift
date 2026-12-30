@@ -4,46 +4,76 @@ import ApplicationServices
 final class Pointer {
     static let shared = Pointer()
     private var tap: CFMachPort?
+    private var hidTap: CFMachPort?
     private var lease = PointerCaptureLease()
     private var anchor: CGPoint?
+    private let lock = NSLock()
 
-    // Called for every accepted contact frame, including before the direction is decided.
-    func capture(at time: TimeInterval) {
-        guard let tap, CGEvent.tapIsEnabled(tap:tap), AXIsProcessTrusted() else {
-            release()
+    private var tapReady: Bool {
+        let session = tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false
+        let hid = hidTap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false
+        return session || hid
+    }
+
+    // Called from the multitouch callback as soon as the hold modifiers and a finger are down,
+    // before the main queue decides the gesture zone.
+    func capture() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard tapReady, AXIsProcessTrusted() else {
+            lease.release()
+            anchor = nil
             return
         }
-        let fresh = lease.renew(at:time)
+        let now = ProcessInfo.processInfo.systemUptime
+        let fresh = lease.renew(at: now)
         if fresh || anchor == nil { anchor = CGEvent(source:nil)?.location }
+        // One-finger trackpad motion can move the cursor even when the tap
+        // swallows mouseMoved. Two-finger scroll is a different event path,
+        // which is why two fingers already looked fine. Warp on every contact
+        // frame so the pointer stays put even if those move events never arrive.
+        if let anchor { _ = CGWarpMouseCursorPosition(anchor) }
     }
 
     func release() {
+        lock.lock()
         lease.release()
         anchor = nil
+        lock.unlock()
     }
 
     func pause() {
         release()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let hidTap { CGEvent.tapEnable(tap: hidTap, enable: false) }
     }
 
     fileprivate func filter(_ kind: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         if kind == .tapDisabledByTimeout || kind == .tapDisabledByUserInput {
-            release()
+            // Trackpad motion floods the tap; re-enable immediately or suppression dies
+            // until the next 2s poll while the gesture keeps scrolling the app.
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let hidTap { CGEvent.tapEnable(tap: hidTap, enable: true) }
             return pass
         }
-        guard lease.isActive(at:ProcessInfo.processInfo.systemUptime) else {
-            release()
-            return pass
+        lock.lock()
+        let active = lease.isActive(at:ProcessInfo.processInfo.systemUptime)
+        let currentAnchor = anchor
+        if !active {
+            lease.release()
+            anchor = nil
         }
+        lock.unlock()
+        guard active else { return pass }
         // An intentional click, modifier change, or release ends capture without swallowing it.
         if kind == .leftMouseDown || kind == .rightMouseDown || kind == .otherMouseDown {
             Controller.shared.cancel()
             return pass
         }
         let modifiers: CGEventFlags = [.maskCommand,.maskAlternate,.maskControl,.maskShift,.maskSecondaryFn]
-        if (kind == .flagsChanged && event.flags.intersection(modifiers) != .maskCommand) || !commandOnly() {
+        let required = CGEventFlags(rawValue: Controller.shared.hold.flags)
+        if (kind == .flagsChanged && event.flags.intersection(modifiers) != required) || !gestureHoldActive() {
             Controller.shared.cancel()
             return pass
         }
@@ -51,35 +81,47 @@ final class Pointer {
             // At a session tap the WindowServer may have already advanced the hardware cursor.
             // Correct only real drift, and drop the event before it reaches the foreground app.
             // Avoid CGAssociateMouseAndMouseCursorPosition: EdgePad is a background utility.
-            if let anchor, let actual = CGEvent(source:nil)?.location, actual != anchor {
-                _ = CGWarpMouseCursorPosition(anchor)
+            if let currentAnchor, let actual = CGEvent(source:nil)?.location, actual != currentAnchor {
+                _ = CGWarpMouseCursorPosition(currentAnchor)
             }
             return nil
         }
-        // Both surfaces can emit scroll events; Cmd-scroll can otherwise zoom or scrub the app.
-        if kind == .scrollWheel { return nil }
+        // Trackpad scrolling is driven by scrollWheel plus companion gesture events
+        // (type 29 and AppKit gesture begin/end). Magic Mouse is mostly scrollWheel,
+        // which is why swallowing only the wheel left the trackpad scrolling.
+        if kind == .scrollWheel || Self.gestureEvent(kind) { return nil }
         return pass
+    }
+
+    private static func gestureEvent(_ kind: CGEventType) -> Bool {
+        // NSEventTypeRotate/BeginGesture/EndGesture/Gesture/Magnify/Swipe/SmartMagnify
+        [18,19,20,29,30,31,32].contains(kind.rawValue)
     }
 
     func ensureTap() {
         guard AXIsProcessTrusted() else { release(); return }
-        if let tap {
-            if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+        if tap != nil || hidTap != nil {
+            if let tap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let hidTap, !CGEvent.tapIsEnabled(tap: hidTap) { CGEvent.tapEnable(tap: hidTap, enable: true) }
             return
         }
         let kinds: [CGEventType] = [.mouseMoved,.scrollWheel,.flagsChanged,.leftMouseDown,.rightMouseDown,.otherMouseDown,
                                    .leftMouseDragged,.rightMouseDragged,.otherMouseDragged]
-        let mask: CGEventMask = kinds.reduce(0) { $0 | (1 << $1.rawValue) }
+        var mask: CGEventMask = kinds.reduce(0) { $0 | (1 << $1.rawValue) }
+        for raw: UInt32 in [18,19,20,29,30,31,32] { mask |= (1 << raw) }
         let callback: CGEventTapCallBack = { _, kind, event, _ in Pointer.shared.filter(kind,event) }
-        // Prefer the earliest available tap; fall back to the existing session-level permission path.
-        tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                eventsOfInterest: mask, callback: callback, userInfo: nil)
-            ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                 eventsOfInterest: mask, callback: callback, userInfo: nil)
-        if let tap, let src = CFMachPortCreateRunLoopSource(nil,tap,0) {
+        func attach(_ port: CFMachPort?) {
+            guard let port, let src = CFMachPortCreateRunLoopSource(nil,port,0) else { return }
             CFRunLoopAddSource(CFRunLoopGetMain(),src,.commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
+            CGEvent.tapEnable(tap: port, enable: true)
         }
+        // HID tap catches trackpad motion/scroll early. Session tap sees companion gestures.
+        hidTap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                   eventsOfInterest: mask, callback: callback, userInfo: nil)
+        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                eventsOfInterest: mask, callback: callback, userInfo: nil)
+        attach(hidTap)
+        attach(tap)
     }
 }
 

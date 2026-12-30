@@ -3,6 +3,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <stdatomic.h>
 
 // MultitouchSupport, 64-bit contact-frame ABI. Copy the useful fields before returning.
 typedef struct {
@@ -25,6 +26,11 @@ typedef int32_t (*Callback)(void *,const Contact *,int32_t,double,int32_t);
 @property(nonatomic) int kind;
 @property(nonatomic) BOOL tracking;
 @property(nonatomic) BOOL waitForLift;
+@property(nonatomic) BOOL hasHoldOrigin;
+@property(nonatomic) double holdX;
+@property(nonatomic) double holdY;
+@property(nonatomic) BOOL hasActiveIdent;
+@property(nonatomic) int32_t activeIdent;
 @end
 @implementation EPInputDevice
 - (void)dealloc { if (_device) CFRelease(_device); }
@@ -43,37 +49,85 @@ static void *(*createDefault)(void);
 static int (*getFamily)(void *,int *);
 static int (*getID)(void *,uint64_t *);
 
-bool commandOnly(void) {
+static _Atomic uint64_t gestureHold = kCGEventFlagMaskCommand;
+
+void setGestureHold(uint64_t flags) {
+    const uint64_t mask = kCGEventFlagMaskCommand|kCGEventFlagMaskControl|kCGEventFlagMaskAlternate|kCGEventFlagMaskShift|kCGEventFlagMaskSecondaryFn;
+    flags &= mask;
+    atomic_store(&gestureHold, flags ? flags : kCGEventFlagMaskCommand);
+}
+
+bool gestureHoldActive(void) {
     CGEventFlags f = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
     const CGEventFlags mask = kCGEventFlagMaskCommand|kCGEventFlagMaskControl|kCGEventFlagMaskAlternate|kCGEventFlagMaskShift|kCGEventFlagMaskSecondaryFn;
-    return (f & mask) == kCGEventFlagMaskCommand &&
+    return (f & mask) == atomic_load(&gestureHold) &&
       !CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonLeft) &&
       !CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonRight);
 }
 
 static int32_t frame(void *device,const Contact *data,int32_t n,double t,int32_t num) {
-    bool held = commandOnly();
-    int count=0, ident=0;
-    double x=0,y=0;
-    if(data && n>0 && n<=16) {
-        for(int i=0;i<n;++i) {
-            if(data[i].state!=3 && data[i].state!=4) continue;
-            count++;
-            ident=data[i].identity;
-            x=data[i].x; y=data[i].y;
-        }
-    }
+    bool held = gestureHoldActive();
     @synchronized(deviceLock) {
         EPInputDevice *entry=callbackDevices[[NSValue valueWithPointer:device]];
         if (!entry) return 0;
-        // A resting finger on a mouse is not a new gesture when Cmd is pressed.
+        int count=0, ident=0;
+        double x=0,y=0;
+        BOOL sawActive=NO;
+        int activeIdent=0;
+        double activeX=0, activeY=0;
+        if(data && n>0 && n<=16) {
+            for(int i=0;i<n;++i) {
+                if(data[i].state!=3 && data[i].state!=4) continue;
+                // Trackpads often report a palm or a second faint contact. Keep the
+                // finger that started the gesture instead of dropping to count>1.
+                if(entry.kind==0 && data[i].major>9.f) continue;
+                count++;
+                ident=data[i].identity;
+                x=data[i].x; y=data[i].y;
+                if(entry.hasActiveIdent && data[i].identity==entry.activeIdent) {
+                    sawActive=YES;
+                    activeIdent=data[i].identity;
+                    activeX=data[i].x; activeY=data[i].y;
+                }
+            }
+        }
+        if(sawActive) {
+            ident=activeIdent; x=activeX; y=activeY;
+            if(count>1) count=1;
+        }
+        // A resting finger is not a gesture when the hold modifiers are pressed for a shortcut.
+        // Once that finger swipes, treat it as a hold gesture without requiring a lift.
         if (entry.kind == 1) {
-            if (!count) entry.waitForLift=NO;
-            else if (!held) entry.waitForLift=YES;
+            if (!count) {
+                entry.waitForLift=NO;
+                entry.hasHoldOrigin=NO;
+            } else if (!held) {
+                entry.waitForLift=YES;
+                entry.hasHoldOrigin=NO;
+            } else if (entry.waitForLift) {
+                if (!entry.hasHoldOrigin) {
+                    entry.holdX=x; entry.holdY=y; entry.hasHoldOrigin=YES;
+                } else {
+                    double dx=x-entry.holdX, dy=y-entry.holdY;
+                    if (dx*dx+dy*dy >= 0.006*0.006) {
+                        entry.waitForLift=NO;
+                        entry.hasHoldOrigin=NO;
+                    }
+                }
+            }
         }
         bool eligible=held && !entry.waitForLift;
-        if (!entry.tracking && (!eligible || !count)) return 0;
+        if (!entry.tracking && (!eligible || !count)) {
+            entry.hasActiveIdent=NO;
+            return 0;
+        }
         entry.tracking=eligible && count>0;
+        if(entry.tracking) {
+            entry.hasActiveIdent=YES;
+            entry.activeIdent=ident;
+        } else {
+            entry.hasActiveIdent=NO;
+        }
         if(receiver) receiver(entry.token,entry.kind,eligible ? count : 0,ident,x,y,eligible);
     }
     return 0;

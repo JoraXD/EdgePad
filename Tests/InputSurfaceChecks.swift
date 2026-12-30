@@ -51,6 +51,12 @@ struct InputSurfaceChecks {
         expect(swipe(.trackpad,0.1,0.1,0.2,0.18) == .seek,"trackpad diagonal")
         expect(swipe(.magicMouse,0.1,0.1,0.2,0.18) == .light,"mouse diagonal")
         expect(InputSurface.magicMouse.mask == 2 && InputSurface.trackpad.mask == 1,"native mask ABI")
+        expect(GestureHold.restore(nil) == .standard && GestureHold.restore(0).isStandard,"default hold")
+        expect(GestureHold.standard.matches(GestureHold.command) && !GestureHold.standard.matches(GestureHold.command|GestureHold.option),"exact command")
+        let custom = GestureHold(GestureHold.control|GestureHold.option|1)
+        expect(custom.label == "⌃⌥" && custom.matches(GestureHold.control|GestureHold.option),"custom hold")
+        expect(!custom.matches(GestureHold.control) && !custom.matches(GestureHold.control|GestureHold.option|GestureHold.shift),"hold mismatch")
+        expect(GestureHold(GestureHold.function|GestureHold.command).label == "fn ⌘","function label")
         // The pointer lease locks before movement and releases on cancellation or lost frames.
         var capture = PointerCaptureLease()
         expect(!capture.isActive(at:1),"idle pointer")
@@ -63,6 +69,9 @@ struct InputSurfaceChecks {
         capture.release()
         expect(!capture.isActive(at:2.01),"immediate release")
         expect(capture.renew(at:2.02),"new anchor after release")
+        expect(!capture.isActive(at:2.23),"previous lease expired")
+        expect(capture.renew(at:2.40),"late processing still starts a fresh lease")
+        expect(capture.isActive(at:2.50),"watchdog uses the renewed processing time")
         print("Input surface checks passed")
     }
 }

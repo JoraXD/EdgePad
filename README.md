@@ -14,7 +14,7 @@
 
 </div>
 
-EdgePad is a native macOS menu bar utility. Hold **⌘** and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+EdgePad is a native macOS menu bar utility. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
 
 ## What you can do
 
@@ -28,7 +28,7 @@ EdgePad is a native macOS menu bar utility. Hold **⌘** and slide along an edge
 
 ### Default gestures
 
-Hold **⌘** before touching the trackpad or Magic Mouse with one finger.
+Hold **⌘** before touching the trackpad or Magic Mouse with one finger. Change that combination in Gestures settings if you want another modifier set.
 
 | Edge | Gesture | Action |
 | --- | --- | --- |
@@ -37,9 +37,9 @@ Hold **⌘** before touching the trackpad or Magic Mouse with one finger.
 | Bottom | ← / → | Back / forward in playback |
 | Top | ← / → | Timeline zoom in supported editors |
 
-Configure behavior per application, change sensitivity, add shortcuts and enable trackpad haptic feedback in settings.
+Configure behavior per application, change sensitivity, add shortcuts, pick the gesture hold combination and enable trackpad haptic feedback in settings.
 
-**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected; release the mouse surface before starting a Cmd gesture. The mouse has no haptic feedback. During a captured Cmd gesture on either surface, EdgePad holds the cursor in place and suppresses scrolling. Mouse movement and scrolling resume on release, cancellation, or a short contact-frame timeout. An intentional click cancels the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
+**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected. The mouse has no haptic feedback. Hold the gesture combination and swipe an edge; if a finger was already resting on the mouse, the gesture starts after movement without requiring a lift. During a captured hold gesture on either surface, EdgePad holds the cursor in place and suppresses scrolling. Mouse movement and scrolling resume on release, cancellation, or a short contact-frame timeout. An intentional click cancels the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
 
 ## Install EdgePad
 

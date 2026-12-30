@@ -15,14 +15,16 @@ The tray requires macOS 27 and a supported system service. The other features ca
 
 1. Unzip the app or [build it locally](#build-and-test). Quit any earlier copy. Move **EdgePad.app** to **Applications** (`/Applications`) before launching it. Run one copy at a time.
 2. Click **Настроить** (Set up). In **System Settings → Privacy & Security**, enable EdgePad under **Device Control and Data Access** or **Accessibility**, depending on macOS. This grants broad control over other apps. EdgePad uses it for key events, pointer control and menu items. If EdgePad is missing, add the app from Applications using **+**.
-3. Open **Трекпад** (Trackpad), enable gestures and click **Проверить** (Test). Hold either Command key and move one finger up along the right edge. The diagram shows the touch and active zone. Test mode simulates changes without sending commands. Click **Завершить** (Finish).
+3. Open **Трекпад** (Trackpad), enable gestures and click **Проверить** (Test). Hold the gesture combination (either Command key by default) and move one finger up along the right edge. The diagram shows the touch and active zone. Test mode simulates changes without sending commands. Click **Завершить** (Finish).
 4. Close the window to keep EdgePad running in the menu bar. Right-click its arrow to reopen settings. If the tray is off, click the hand icon. Enable launch at login under **Система** (System).
 
 **Try the clipboard next.** Copy two short lines separately, a moment apart. In another app, hold ⌘V for about half a second, release, press ↓ and then Return. The earlier line should appear at the insertion point.
 
 ## Trackpad gestures
 
-Hold ⌘ before touching the trackpad. Start within the outer 18% by default. In a corner, the first direction of movement decides which edge wins. Lift your finger between gestures. A second finger or an extra modifier cancels the gesture.
+Hold ⌘ before touching the trackpad. Start within the outer 18% by default. In a corner, the first direction of movement decides which edge wins. Lift your finger between gestures. A second finger or a modifier outside the chosen combination cancels the gesture.
+
+To use another combination, click **⌘  +  жест** in Gestures, hold the modifiers you want, then release them. Esc cancels recording. Only ⌃, ⌥, ⇧, ⌘ and fn are accepted. The button **⌘** restores the default. The same combination arms Magic Mouse gestures.
 
 | Start here | Move | Default action |
 | --- | --- | --- |
@@ -37,7 +39,7 @@ Under **Отклик** (Feedback), adjust sensitivity, edge width, Force Touch f
 
 Click the timeline or player first. EdgePad chooses a profile at the start of each gesture based on the active app. The profile picker in settings controls editing and testing only. Browser, player and editor profiles inherit the general seek settings until customized.
 
-| Gesture with ⌘ | Premiere Pro | DaVinci Resolve |
+| Gesture with the hold combination | Premiere Pro | DaVinci Resolve |
 | --- | --- | --- |
 | Top edge right / left | = / − | ⌘= / ⌘− |
 | Bottom edge right / left | → / ← | → / ← |
