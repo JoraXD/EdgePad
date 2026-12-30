@@ -1,0 +1,56 @@
+import Foundation
+
+@main
+struct InputSurfaceChecks {
+    static func main() throws {
+        func expect(_ condition: @autoclosure () -> Bool, _ why: String) {
+            precondition(condition(), why)
+        }
+        // Old trackpad preferences decode into their original keys, not mouse keys.
+        var old = PadSettings()
+        old[.resolve].resize(.light,0.27)
+        old[.resolve].set(.sound,true,.off)
+        var settings = PadSettings.restore(try JSONEncoder().encode(old))
+        expect(settings[.resolve,.trackpad].size(.light,0.18) == 0.27,"legacy width")
+        expect(settings[.resolve,.trackpad].action(.sound,true,.resolve) == .off,"legacy action")
+        expect(settings[.resolve,.magicMouse].size(.light,0.22) == 0.22,"separate defaults")
+        expect(settings[.resolve,.magicMouse].action(.sound,true,.resolve) == .standard,"mouse defaults")
+        settings[.resolve,.magicMouse].resize(.light,0.15)
+        settings[.resolve,.magicMouse].set(.sound,true,.keys(Chord(2,"D")))
+        let saved = PadSettings.restore(try JSONEncoder().encode(settings))
+        expect(saved[.resolve,.magicMouse].size(.light,0.22) == 0.15,"mouse persistence")
+        expect(saved[.resolve,.magicMouse].action(.sound,true,.resolve) == .keys(Chord(2,"D")),"mouse chord")
+        expect(saved[.resolve,.trackpad].size(.light,0.18) == 0.27,"preserved trackpad")
+        expect(saved[.browser,.magicMouse].action(.sound,true,.browser) == .standard,"profile isolation")
+
+        var owner = GestureOwner()
+        expect(!owner.accept(2,count:0,held:false,time:0),"ignore idle stream")
+        expect(owner.accept(1,count:1,held:true,time:1),"first device owns gesture")
+        expect(!owner.accept(2,count:1,held:true,time:1.05),"reject overlapping device")
+        expect(!owner.accept(2,count:0,held:false,time:1.06),"foreign lift cannot cancel")
+        expect(owner.accept(1,count:1,held:true,time:1.1),"owner continues")
+        expect(!owner.expire(at:1.3),"active device retained")
+        expect(owner.expire(at:1.6),"expired device reset")
+        expect(owner.accept(2,count:1,held:true,time:1.61),"other device takes ownership")
+        expect(owner.accept(2,count:0,held:false,time:1.62),"owner lift delivered")
+
+        func swipe(_ surface: InputSurface,_ x:Double,_ y:Double,_ x2:Double,_ y2:Double,_ profile:Profile = .general) -> Zone? {
+            var g = Gesture()
+            g.process(Touch(id:1,x:x,y:y),count:1,enabled:true,width:0.22,profile:profile,surface:surface)
+            g.process(Touch(id:1,x:x2,y:y2),count:1,enabled:true,width:0.22,profile:profile,surface:surface)
+            return g.zone
+        }
+        for surface in InputSurface.allCases {
+            expect(swipe(surface,0.95,0.4,0.95,0.64) == .sound,"volume")
+            expect(swipe(surface,0.07,0.4,0.07,0.64) == .light,"brightness")
+            expect(swipe(surface,0.35,0.08,0.7,0.08) == .seek,"seek")
+            expect(swipe(surface,0.35,0.9,0.7,0.9,.resolve) == .zoom,"zoom")
+            expect(swipe(surface,0.5,0.5,0.7,0.5) == nil,"ordinary center movement")
+        }
+        // The tall mouse surface changes the directional dead-zone geometry.
+        expect(swipe(.trackpad,0.1,0.1,0.2,0.18) == .seek,"trackpad diagonal")
+        expect(swipe(.magicMouse,0.1,0.1,0.2,0.18) == .light,"mouse diagonal")
+        expect(InputSurface.magicMouse.mask == 2 && InputSurface.trackpad.mask == 1,"native mask ABI")
+        print("Input surface checks passed")
+    }
+}

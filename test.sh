@@ -11,6 +11,9 @@ swiftc -module-cache-path "$temp/modules" Sources/PermissionFlow.swift Tests/Per
 swiftc -module-cache-path "$temp/modules" Sources/ReleaseCatalog.swift Sources/ModelResources.swift Tests/ReleaseChecks.swift -o "$temp/ReleaseChecks"
 "$temp/ReleaseChecks"
 
+swiftc -module-cache-path "$temp/modules" Sources/Layout.swift Sources/Gesture.swift Sources/Profiles.swift Tests/InputSurfaceChecks.swift -o "$temp/InputSurfaceChecks"
+"$temp/InputSurfaceChecks"
+
 bash Tools/prepare-models.sh
 swiftc -module-cache-path "$temp/modules" Sources/CameraHandoff.swift Sources/FaceProfile.swift Sources/BlinkDetector.swift Sources/ClipboardRules.swift Sources/PasteboardIO.swift Sources/TrayRules.swift Sources/Layout.swift Sources/Gesture.swift Sources/Profiles.swift Tests/main.swift -o "$temp/GestureTests"
 "$temp/GestureTests"

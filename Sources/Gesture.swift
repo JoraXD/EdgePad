@@ -16,6 +16,35 @@ enum Zone: String, CaseIterable {
     }
 }
 
+enum InputSurface: Int32, CaseIterable {
+    case trackpad = 0, magicMouse = 1
+    var title: String { self == .trackpad ? "Трекпад" : "Magic Mouse" }
+    var aspect: Double { self == .trackpad ? 1.55 : 0.65 }
+    var mask: UInt32 { 1 << Int(rawValue) }
+}
+
+// Never combine touch identities from two independent hardware streams.
+struct GestureOwner {
+    private(set) var token: UInt64?
+    private var lastTime = -Double.infinity
+    mutating func expire(at time: Double) -> Bool {
+        guard token != nil, time-lastTime > 0.45 else { return false }
+        self = GestureOwner()
+        return true
+    }
+    mutating func accept(_ device: UInt64, count: Int32, held: Bool, time: Double) -> Bool {
+        if let token {
+            guard token == device else { return false }
+            lastTime = time
+            return true
+        }
+        guard held, count > 0 else { return false }
+        token = device
+        lastTime = time
+        return true
+    }
+}
+
 struct Touch {
     var id: Int32
     var x, y: Double
@@ -30,7 +59,7 @@ struct Gesture {
     private(set) var began = false
     var capturing: Bool { start != nil && !rejected }
 
-    mutating func process(_ point: Touch?, count: Int, enabled: Bool, width: Double, layout:PadLayout = PadLayout(), profile:Profile = .general) {
+    mutating func process(_ point: Touch?, count: Int, enabled: Bool, width: Double, layout:PadLayout = PadLayout(), profile:Profile = .general, surface:InputSurface = .trackpad) {
         delta = 0
         began = false
         if count == 0 { self = Gesture(); return }
@@ -56,7 +85,7 @@ struct Gesture {
         }
         guard p.id == origin.id else { reject(); return }
         if zone == nil {
-            let dx = abs(p.x-origin.x) * 1.55, dy = abs(p.y-origin.y)
+            let dx = abs(p.x-origin.x) * surface.aspect, dy = abs(p.y-origin.y)
             guard max(dx, dy) >= 0.025 else { return }
             if dx > 1.15 * dy, let horizontal { zone = horizontal }
             else if dy > 1.15 * dx, let vertical { zone = vertical }

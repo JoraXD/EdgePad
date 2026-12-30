@@ -24,7 +24,7 @@ extension View {
 
 struct Pad: View {
     @ObservedObject var model: Controller
-    private var layout: PadLayout { model.pads[model.selected] }
+    private var layout: PadLayout { model.pads[model.selected,model.selectedSurface] }
     private func region(_ zone:Zone,_ w:CGFloat,_ h:CGFloat) -> some View {
         let active = model.active == zone
         let selected = model.page == 2 && model.selection == zone
@@ -42,14 +42,14 @@ struct Pad: View {
                     HStack(spacing:8) {
                         Image(systemName:"arrow.left")
                         Image(systemName:zone.symbol)
-                        Text(name).lineLimit(1).minimumScaleFactor(0.65)
+                        if w >= 115 { Text(name).lineLimit(1).minimumScaleFactor(0.65) }
                         Image(systemName:"arrow.right")
                     }.font(.system(size:12,weight:.medium))
                 } else {
                     VStack(spacing:8) {
                         Image(systemName:"chevron.up").font(.caption2)
                         Image(systemName:zone.symbol).font(.system(size:16))
-                        if zone.middle {
+                        if zone.middle && w >= 45 {
                             Text(name).font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.62)
                         }
                         if !zone.middle || layout.action(zone,false,model.selected) != .off {
@@ -63,8 +63,8 @@ struct Pad: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let left = w*layout.size(.light,model.width), right = w*layout.size(.sound,model.width)
-            let top = h*layout.size(.zoom,model.width), bottom = h*layout.size(.seek,model.width)
+            let left = w*layout.size(.light,model.editorWidth), right = w*layout.size(.sound,model.editorWidth)
+            let top = h*layout.size(.zoom,model.editorWidth), bottom = h*layout.size(.seek,model.editorWidth)
             let mw = w-left-right, mh = h-top-bottom
             let first = mw*layout.first, second = mw*layout.second
             ZStack {
@@ -80,7 +80,7 @@ struct Pad: View {
                         .position(x:p.x*w,y:(1-p.y)*h).allowsHitTesting(false)
                 }
             }
-        }.frame(width:390,height:220).padding(6)
+        }.frame(width:model.selectedSurface == .trackpad ? 390 : 230,height:model.selectedSurface == .trackpad ? 220 : 260).padding(6)
             .background(LinearGradient(colors:[Color(red:0.11,green:0.15,blue:0.21),Color(white:0.065)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:19))
             .edgeGlass(19)
     }
@@ -131,13 +131,13 @@ struct SettingsView: View {
             Grid(horizontalSpacing:12,verticalSpacing:14) {
                 GridRow {
                     Text("Ширина зон").gridColumnAlignment(.leading).help("Ширина по умолчанию для краёв без индивидуальной настройки")
-                    Slider(value:$m.width,in:0.12...0.26,step:0.01)
-                    Text("\(Int((100*m.width).rounded()))%").monospacedDigit().frame(width:40,alignment:.trailing)
+                    Slider(value:Binding(get:{ m.editorWidth },set:{ m.editorWidth = $0 }),in:0.12...0.26,step:0.01)
+                    Text("\(Int((100*m.editorWidth).rounded()))%").monospacedDigit().frame(width:40,alignment:.trailing)
                 }
                 GridRow {
-                    Text("Скорость").help("Чувствительность всех трёх жестов")
-                    Slider(value:$m.gain,in:0.5...2.0,step:0.1)
-                    Text(String(format:"%.1f×",m.gain)).monospacedDigit().frame(width:40,alignment:.trailing)
+                    Text("Скорость").help("Чувствительность жестов выбранного устройства")
+                    Slider(value:Binding(get:{ m.editorGain },set:{ m.editorGain = $0 }),in:0.5...2.0,step:0.1)
+                    Text(String(format:"%.1f×",m.editorGain)).monospacedDigit().frame(width:40,alignment:.trailing)
                 }
                 GridRow {
                     Text("Индикатор")
@@ -153,13 +153,19 @@ struct SettingsView: View {
                 Button { m.previewLevel(.sound) } label: { Image(systemName:Zone.sound.symbol).accessibilityLabel("Показать громкость") }
             }.controlSize(.small).disabled(m.overlay == .off)
             Divider()
-            HStack {
-                Toggle("Тактильная отдача",isOn:$m.haptics)
-                    .help("При перемотке и по всей шкале громкости и яркости")
-                Spacer()
-                Button("Попробовать") {
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment,performanceTime:.now)
-                }.controlSize(.small).disabled(!m.haptics)
+            if m.selectedSurface == .magicMouse {
+                Toggle("Жесты Magic Mouse",isOn:$m.mouseEnabled)
+                Text("Удерживай ⌘ до касания одним пальцем. Тактильная отдача недоступна.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Toggle("Тактильная отдача",isOn:$m.haptics)
+                        .help("При перемотке и по всей шкале громкости и яркости")
+                    Spacer()
+                    Button("Попробовать") {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment,performanceTime:.now)
+                    }.controlSize(.small).disabled(!m.haptics)
+                }
             }
             HStack {
                 Toggle("Звук при изменении громкости",isOn:$m.clicks)
@@ -228,7 +234,7 @@ struct SettingsView: View {
             }
             HStack(spacing:10) {
                 Picker("Раздел",selection:Binding(get:{ m.page >= 3 ? m.page : -1 },set:{ m.page = $0 == -1 ? 0 : $0 })) {
-                    Text("Трекпад").tag(-1)
+                    Text("Жесты").tag(-1)
                     Text("Трей").tag(4)
                     Text("Буфер").tag(5)
                     Text("Вход").tag(6)
@@ -258,13 +264,22 @@ struct SettingsView: View {
                     Spacer()
                     Text("⌘  +  жест").font(.callout.weight(.medium)).padding(.horizontal,12).padding(.vertical,6).edgeGlass(15)
                 }
+                HStack {
+                    Picker("Устройство",selection:$m.selectedSurface) {
+                        ForEach(InputSurface.allCases,id:\.self) { surface in
+                            Text(surface.title).tag(surface)
+                        }
+                    }.labelsHidden().pickerStyle(.segmented)
+                    Circle().fill(m.connected(m.selectedSurface) ? Color.green : Color.secondary).frame(width:7,height:7)
+                    Text(m.connected(m.selectedSurface) ? "Подключено" : "Нет устройства").font(.caption).foregroundStyle(.secondary)
+                }
                 Pad(model:m)
                 HStack {
                     Text(m.testing ? (m.message ?? m.levels) : "Нажми на зону, чтобы изменить её")
                         .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }
-                        .disabled(!m.enabled && !m.testing).controlSize(.small)
+                        .disabled((!m.enabled || !m.connected(m.selectedSurface) || (m.selectedSurface == .magicMouse && !m.mouseEnabled)) && !m.testing).controlSize(.small)
                 }
                 Group {
                     switch m.page {
@@ -285,7 +300,7 @@ struct SettingsView: View {
             } else if !m.running || !m.access {
                 HStack(spacing:10) {
                     Image(systemName: m.running ? "hand.raised" : "exclamationmark.triangle").foregroundStyle(.orange)
-                    Text(m.running ? (m.permissionMessage ?? "Разреши управление Mac. Если EdgePad нет в списке, добавь его через «+».") : "Нет сигнала от трекпада. Попробуй подключиться снова.")
+                    Text(m.running ? (m.permissionMessage ?? "Разреши управление Mac. Если EdgePad нет в списке, добавь его через «+».") : "Нет сигнала от трекпада или Magic Mouse. Попробуй подключиться снова.")
                         .font(.callout).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                     VStack(spacing:6) {

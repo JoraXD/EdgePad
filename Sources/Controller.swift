@@ -10,6 +10,22 @@ final class Controller: ObservableObject {
     @Published var enabled = load("enabled",true) { didSet { store("enabled",enabled); cancel() } }
     @Published var width = load("width",0.18) { didSet { store("width",width) } }
     @Published var gain = load("gain",1.0) { didSet { store("gain",gain) } }
+    @Published var mouseWidth = load("mouse.width",0.22) { didSet { store("mouse.width",mouseWidth) } }
+    @Published var mouseGain = load("mouse.gain",1.0) { didSet { store("mouse.gain",mouseGain) } }
+    @Published var mouseEnabled = load("mouse.enabled",true) { didSet { store("mouse.enabled",mouseEnabled); if testing && selectedSurface == .magicMouse { testing = false }; cancel() } }
+    @Published var selectedSurface: InputSurface = .trackpad {
+        didSet { stopRecording(); cancel(); message = nil }
+    }
+    @Published private(set) var connectedSurfaces: UInt32 = 0
+    var editorWidth: Double {
+        get { selectedSurface == .trackpad ? width : mouseWidth }
+        set { if selectedSurface == .trackpad { width = newValue } else { mouseWidth = newValue } }
+    }
+    var editorGain: Double {
+        get { selectedSurface == .trackpad ? gain : mouseGain }
+        set { if selectedSurface == .trackpad { gain = newValue } else { mouseGain = newValue } }
+    }
+    func connected(_ surface: InputSurface) -> Bool { connectedSurfaces & surface.mask != 0 }
     @Published var profiles = Profiles.restore(UserDefaults.standard.data(forKey:"profiles.v1"),
         route:Route(rawValue:load("mode","")) ?? .auto,seconds:load("interval",5)) {
         didSet {
@@ -55,7 +71,7 @@ final class Controller: ObservableObject {
     private var lastLevelZone: Zone?
     private var lastPercent = -1
     private func pulse(_ time: Double, boundary: Bool = false) {
-        guard haptics, hapticGate.pulse(at:time,boundary:boundary) else { return }
+        guard currentSurface == .trackpad, haptics, hapticGate.pulse(at:time,boundary:boundary) else { return }
         NSHapticFeedbackManager.defaultPerformer.perform(boundary ? .levelChange : .alignment,
                                                         performanceTime:.now)
     }
@@ -93,17 +109,21 @@ final class Controller: ObservableObject {
     private var seek: Seek?
     private var value = 0.0, lastWritten = -2.0
     private var problem: String?
-    private var lastFrame: TimeInterval = 0
+    private var owner = GestureOwner()
+    private var currentSurface: InputSurface = .trackpad
     private var refresh: Timer?
 
     func connect() {
-        running = startTrackpad { count,id,x,y,held in
+        let mask = refreshTouchDevices { token,kind,count,id,x,y,held in
             let time = ProcessInfo.processInfo.systemUptime
             DispatchQueue.main.async {
                 let p = Touch(id:id,x:x,y:y)
-                Controller.shared.receive(count,p,held,time)
+                if let surface = InputSurface(rawValue:kind) {
+                    Controller.shared.receive(token,surface,count,p,held,time)
+                }
             }
         }
+        updateDevices(mask)
         check()
         if refresh == nil {
             refresh = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -125,10 +145,16 @@ final class Controller: ObservableObject {
         Tray.shared.checkAccess()
         Clipboard.shared.check()
         Pointer.shared.ensureTap()
-        if running != trackpadRunning() { running = trackpadRunning() }
-        if gesture.capturing && !commandOnly() { cancel() }
+        updateDevices(refreshTouchDevices(nil))
+        if owner.expire(at:ProcessInfo.processInfo.systemUptime) || (owner.token != nil && !commandOnly()) { cancel() }
+    }
+    private func updateDevices(_ mask: UInt32) {
+        if connectedSurfaces != mask { connectedSurfaces = mask }
+        if running != (mask != 0) { running = mask != 0 }
+        if owner.token != nil && !connected(currentSurface) { cancel() }
     }
     func cancel() {
+        owner = GestureOwner()
         gesture = Gesture()
         inContact = false
         blocked = false
@@ -140,19 +166,25 @@ final class Controller: ObservableObject {
         seek = nil
         Pointer.shared.until = 0
     }
-    func receive(_ count: Int32, _ p: Touch, _ held: Bool, _ time: TimeInterval) {
+    func receive(_ token: UInt64, _ surface: InputSurface, _ count: Int32, _ p: Touch, _ held: Bool, _ time: TimeInterval) {
         guard !permission.pending else { return }
-        if !enabled || !held || count == 0 || recording != nil { cancel(); return }
-        if time-lastFrame > 0.45 { cancel() }
-        lastFrame = time
-        if ProcessInfo.processInfo.systemUptime-time > 0.15 || !commandOnly() { cancel(); return }
+        guard ProcessInfo.processInfo.systemUptime-time <= 0.15 else { return }
+        if owner.expire(at:time) { cancel() }
+        guard enabled, connected(surface), recording == nil, !testing || surface == selectedSurface,
+              surface != .magicMouse || mouseEnabled else { return }
+        guard owner.accept(token,count:count,held:held,time:time) else { return }
+        if !held || count == 0 { cancel(); return }
+        if !commandOnly() { cancel(); return }
+        let width = surface == .trackpad ? self.width : mouseWidth
+        let gain = surface == .trackpad ? self.gain : mouseGain
         let front = NSWorkspace.shared.frontmostApplication
         if !inContact {
             inContact = true
+            currentSurface = surface
             targetApp = front
             let id = front?.bundleIdentifier ?? ""
             current = testing ? selected : Profile.match(id)
-            currentLayout = pads[current]
+            currentLayout = pads[current,surface]
             if !profiles[current].enabled {
                 for direction in [false,true] where currentLayout.action(.seek,direction,current) == .standard {
                     currentLayout.set(.seek,direction,.off)
@@ -162,9 +194,10 @@ final class Controller: ObservableObject {
         if front?.processIdentifier != targetApp?.processIdentifier ||
             (!testing && pads.ignores(front?.bundleIdentifier ?? "")) { blocked = true }
         if blocked { Pointer.shared.until = 0; return }
-        gesture.process(p,count:Int(count),enabled:true,width:width,layout:currentLayout,profile:current)
+        gesture.process(p,count:Int(count),enabled:true,width:width,layout:currentLayout,profile:current,surface:surface)
+        Pointer.shared.surface = surface
         Pointer.shared.until = gesture.capturing ? time + 0.075 : 0
-        if visible {
+        if visible && surface == selectedSurface {
             location = count == 1 ? CGPoint(x:p.x,y:p.y) : nil
             if active != gesture.zone { active = gesture.zone }
         }

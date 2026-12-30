@@ -3,7 +3,7 @@
 
   # EdgePad
 
-  **Make more of your MacBook trackpad.**
+  **Make more of your trackpad and Magic Mouse.**
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
@@ -14,13 +14,13 @@
 
 </div>
 
-EdgePad is a native macOS menu bar utility. Hold **⌘** and slide along an edge of your trackpad to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+EdgePad is a native macOS menu bar utility. Hold **⌘** and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
 
 ## What you can do
 
 | Feature | How it works |
 | --- | --- |
-| Trackpad gestures | Control volume, brightness and media along the edges; customize zones and shortcuts. |
+| Trackpad and Magic Mouse gestures | Control volume, brightness and media along the edges; customize zones and shortcuts. |
 | Editing profiles | Scrub, zoom, cut, undo and add markers in Premiere Pro and DaVinci Resolve. |
 | Clipboard history | Hold **⌘V** to search and reuse recent copies, including text, images and file references. |
 | Menu bar tray | Collect menu bar items into a compact grid on supported macOS 27 systems. |
@@ -28,7 +28,7 @@ EdgePad is a native macOS menu bar utility. Hold **⌘** and slide along an edge
 
 ### Default gestures
 
-Hold **⌘** before touching the trackpad.
+Hold **⌘** before touching the trackpad or Magic Mouse with one finger.
 
 | Edge | Gesture | Action |
 | --- | --- | --- |
@@ -37,7 +37,9 @@ Hold **⌘** before touching the trackpad.
 | Bottom | ← / → | Back / forward in playback |
 | Top | ← / → | Timeline zoom in supported editors |
 
-Configure behavior per application, change sensitivity, add shortcuts and enable haptic feedback in settings.
+Configure behavior per application, change sensitivity, add shortcuts and enable trackpad haptic feedback in settings.
+
+**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected; release the mouse surface before starting a Cmd gesture. The mouse has no haptic feedback. During a captured Cmd mouse gesture, EdgePad suppresses scroll events (macOS does not expose a reliable device identity for those events); normal scrolling and clicking remain available outside the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
 
 ## Install EdgePad
 

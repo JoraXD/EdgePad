@@ -5,6 +5,7 @@ final class Pointer {
     static let shared = Pointer()
     private var tap: CFMachPort?
     var until: TimeInterval = 0
+    var surface: InputSurface = .trackpad
 
     func pause() {
         until = 0
@@ -17,10 +18,13 @@ final class Pointer {
             if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
-        let mask: CGEventMask = 1 << CGEventType.mouseMoved.rawValue
+        let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue) | (1 << CGEventType.scrollWheel.rawValue)
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                 eventsOfInterest: mask, callback: { _, kind, event, _ in
-            if kind == .mouseMoved && ProcessInfo.processInfo.systemUptime < Pointer.shared.until
+            let pointer = Pointer.shared
+            let suppress = (kind == .mouseMoved && pointer.surface == .trackpad) ||
+                (kind == .scrollWheel && pointer.surface == .magicMouse)
+            if suppress && ProcessInfo.processInfo.systemUptime < pointer.until
                 && event.flags.contains(.maskCommand) && commandOnly() { return nil }
             return Unmanaged.passUnretained(event)
         }, userInfo: nil)
