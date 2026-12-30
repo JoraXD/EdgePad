@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/magic-mouse
+      - fix/gesture-pointer-lock
   workflow_dispatch:
 
 permissions:

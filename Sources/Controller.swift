@@ -164,7 +164,7 @@ final class Controller: ObservableObject {
         location = nil
         active = nil
         seek = nil
-        Pointer.shared.until = 0
+        Pointer.shared.release()
     }
     func receive(_ token: UInt64, _ surface: InputSurface, _ count: Int32, _ p: Touch, _ held: Bool, _ time: TimeInterval) {
         guard !permission.pending else { return }
@@ -193,10 +193,10 @@ final class Controller: ObservableObject {
         }
         if front?.processIdentifier != targetApp?.processIdentifier ||
             (!testing && pads.ignores(front?.bundleIdentifier ?? "")) { blocked = true }
-        if blocked { Pointer.shared.until = 0; return }
+        if blocked { Pointer.shared.release(); return }
         gesture.process(p,count:Int(count),enabled:true,width:width,layout:currentLayout,profile:current,surface:surface)
-        Pointer.shared.surface = surface
-        Pointer.shared.until = gesture.capturing ? time + 0.075 : 0
+        if gesture.capturing { Pointer.shared.capture(at:time) }
+        else { Pointer.shared.release() }
         if visible && surface == selectedSurface {
             location = count == 1 ? CGPoint(x:p.x,y:p.y) : nil
             if active != gesture.zone { active = gesture.zone }
@@ -215,7 +215,7 @@ final class Controller: ObservableObject {
             !currentLayout.isCustom(zone,true) && !currentLayout.isCustom(zone,false)
         let action = currentLayout.action(zone,fastZoom ? positive : direction,current)
         if action == .off {
-            Pointer.shared.until = 0
+            Pointer.shared.release()
             if testing { message = "Направление отключено" }
             return
         }
@@ -228,7 +228,7 @@ final class Controller: ObservableObject {
             if !testing, let error = sendChord(key,to:targetApp) {
                 show(zone,error,nil,true)
                 blocked = true
-                Pointer.shared.until = 0
+                Pointer.shared.release()
                 return
             }
             pulse(time)
@@ -249,11 +249,11 @@ final class Controller: ObservableObject {
                 }
             }
         }
-        if let problem { show(zone,problem,nil,true); return }
+        if let problem { Pointer.shared.release(); show(zone,problem,nil,true); return }
         if zone == .seek, let seek {
             guard seek.options.enabled else {
                 if testing { message = "В профиле выключена перемотка" }
-                Pointer.shared.until = 0
+                Pointer.shared.release()
                 return
             }
             let interval = seek.options.seconds
@@ -262,7 +262,7 @@ final class Controller: ObservableObject {
             if !testing {
                 seek.send(n,seconds:interval) { [weak self] err in self?.show(.seek,err,nil,true) }
             }
-            if let error = seek.blocked { show(.seek,error,nil,true); return }
+            if let error = seek.blocked { Pointer.shared.release(); show(.seek,error,nil,true); return }
             let keys = seek.target == .arrows
             pulse(time)
             let sum = seek.scrubber.total * (keys ? 1 : interval)
@@ -274,6 +274,7 @@ final class Controller: ObservableObject {
             guard abs(value-lastWritten) >= 0.004 || (value != lastWritten && (value == 1 || value <= 0.01)) else { return }
             if !testing && !setLevel(zone == .sound, Float(value)) {
                 problem = "Регулировка недоступна"
+                Pointer.shared.release()
                 show(zone,problem!,nil,true)
                 return
             }

@@ -7,7 +7,7 @@
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-  ![Version 1.12.13](https://img.shields.io/badge/version-1.12.13-blue)
+  ![Version 1.13.0](https://img.shields.io/badge/version-1.13.0-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
@@ -39,7 +39,7 @@ Hold **⌘** before touching the trackpad or Magic Mouse with one finger.
 
 Configure behavior per application, change sensitivity, add shortcuts and enable trackpad haptic feedback in settings.
 
-**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected; release the mouse surface before starting a Cmd gesture. The mouse has no haptic feedback. During a captured Cmd mouse gesture, EdgePad suppresses scroll events (macOS does not expose a reliable device identity for those events); normal scrolling and clicking remain available outside the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
+**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected; release the mouse surface before starting a Cmd gesture. The mouse has no haptic feedback. During a captured Cmd gesture on either surface, EdgePad holds the cursor in place and suppresses scrolling. Mouse movement and scrolling resume on release, cancellation, or a short contact-frame timeout. An intentional click cancels the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
 
 ## Install EdgePad
 

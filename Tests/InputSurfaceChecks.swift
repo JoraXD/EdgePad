@@ -51,6 +51,18 @@ struct InputSurfaceChecks {
         expect(swipe(.trackpad,0.1,0.1,0.2,0.18) == .seek,"trackpad diagonal")
         expect(swipe(.magicMouse,0.1,0.1,0.2,0.18) == .light,"mouse diagonal")
         expect(InputSurface.magicMouse.mask == 2 && InputSurface.trackpad.mask == 1,"native mask ABI")
+        // The pointer lease locks before movement and releases on cancellation or lost frames.
+        var capture = PointerCaptureLease()
+        expect(!capture.isActive(at:1),"idle pointer")
+        expect(capture.renew(at:1),"anchor on first accepted frame")
+        expect(capture.isActive(at:1.10),"continuous lock")
+        expect(!capture.renew(at:1.10),"keep original anchor on next frame")
+        expect(capture.isActive(at:1.25),"renewed watchdog")
+        expect(!capture.isActive(at:1.31),"no stuck cursor after missing touch frames")
+        expect(capture.renew(at:2),"new anchor after timeout")
+        capture.release()
+        expect(!capture.isActive(at:2.01),"immediate release")
+        expect(capture.renew(at:2.02),"new anchor after release")
         print("Input surface checks passed")
     }
 }

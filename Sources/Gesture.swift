@@ -45,6 +45,23 @@ struct GestureOwner {
     }
 }
 
+// A short, refreshed lease is fail-open if contact frames stop arriving.
+// No global cursor association state is changed, so quitting cannot leave the cursor stuck.
+struct PointerCaptureLease {
+    private var deadline = -Double.infinity
+    static let duration: TimeInterval = 0.20
+
+    func isActive(at time: TimeInterval) -> Bool { time < deadline }
+
+    // True when a fresh anchor is required (new gesture or expired stream).
+    mutating func renew(at time: TimeInterval) -> Bool {
+        let fresh = !isActive(at:time)
+        deadline = time + Self.duration
+        return fresh
+    }
+    mutating func release() { deadline = -.infinity }
+}
+
 struct Touch {
     var id: Int32
     var x, y: Double

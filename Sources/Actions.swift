@@ -4,30 +4,78 @@ import ApplicationServices
 final class Pointer {
     static let shared = Pointer()
     private var tap: CFMachPort?
-    var until: TimeInterval = 0
-    var surface: InputSurface = .trackpad
+    private var lease = PointerCaptureLease()
+    private var anchor: CGPoint?
+
+    // Called for every accepted contact frame, including before the direction is decided.
+    func capture(at time: TimeInterval) {
+        guard let tap, CGEvent.tapIsEnabled(tap:tap), AXIsProcessTrusted() else {
+            release()
+            return
+        }
+        let fresh = lease.renew(at:time)
+        if fresh || anchor == nil { anchor = CGEvent(source:nil)?.location }
+    }
+
+    func release() {
+        lease.release()
+        anchor = nil
+    }
 
     func pause() {
-        until = 0
+        release()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
     }
 
+    fileprivate func filter(_ kind: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(event)
+        if kind == .tapDisabledByTimeout || kind == .tapDisabledByUserInput {
+            release()
+            return pass
+        }
+        guard lease.isActive(at:ProcessInfo.processInfo.systemUptime) else {
+            release()
+            return pass
+        }
+        // An intentional click, modifier change, or release ends capture without swallowing it.
+        if kind == .leftMouseDown || kind == .rightMouseDown || kind == .otherMouseDown {
+            Controller.shared.cancel()
+            return pass
+        }
+        let modifiers: CGEventFlags = [.maskCommand,.maskAlternate,.maskControl,.maskShift,.maskSecondaryFn]
+        if (kind == .flagsChanged && event.flags.intersection(modifiers) != .maskCommand) || !commandOnly() {
+            Controller.shared.cancel()
+            return pass
+        }
+        if kind == .mouseMoved || kind == .leftMouseDragged || kind == .rightMouseDragged || kind == .otherMouseDragged {
+            // At a session tap the WindowServer may have already advanced the hardware cursor.
+            // Correct only real drift, and drop the event before it reaches the foreground app.
+            // Avoid CGAssociateMouseAndMouseCursorPosition: EdgePad is a background utility.
+            if let anchor, let actual = CGEvent(source:nil)?.location, actual != anchor {
+                _ = CGWarpMouseCursorPosition(anchor)
+            }
+            return nil
+        }
+        // Both surfaces can emit scroll events; Cmd-scroll can otherwise zoom or scrub the app.
+        if kind == .scrollWheel { return nil }
+        return pass
+    }
+
     func ensureTap() {
-        guard AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted() else { release(); return }
         if let tap {
             if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
-        let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue) | (1 << CGEventType.scrollWheel.rawValue)
-        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                eventsOfInterest: mask, callback: { _, kind, event, _ in
-            let pointer = Pointer.shared
-            let suppress = (kind == .mouseMoved && pointer.surface == .trackpad) ||
-                (kind == .scrollWheel && pointer.surface == .magicMouse)
-            if suppress && ProcessInfo.processInfo.systemUptime < pointer.until
-                && event.flags.contains(.maskCommand) && commandOnly() { return nil }
-            return Unmanaged.passUnretained(event)
-        }, userInfo: nil)
+        let kinds: [CGEventType] = [.mouseMoved,.scrollWheel,.flagsChanged,.leftMouseDown,.rightMouseDown,.otherMouseDown,
+                                   .leftMouseDragged,.rightMouseDragged,.otherMouseDragged]
+        let mask: CGEventMask = kinds.reduce(0) { $0 | (1 << $1.rawValue) }
+        let callback: CGEventTapCallBack = { _, kind, event, _ in Pointer.shared.filter(kind,event) }
+        // Prefer the earliest available tap; fall back to the existing session-level permission path.
+        tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                eventsOfInterest: mask, callback: callback, userInfo: nil)
+            ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                 eventsOfInterest: mask, callback: callback, userInfo: nil)
         if let tap, let src = CFMachPortCreateRunLoopSource(nil,tap,0) {
             CFRunLoopAddSource(CFRunLoopGetMain(),src,.commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
