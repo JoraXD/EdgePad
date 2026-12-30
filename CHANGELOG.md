@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.1
+
+- Brightness follows the display under the pointer, including external monitors.
+- Apple and built-in panels still use the system brightness service. Other displays receive DDC/CI luminance commands over HDMI, DisplayPort or USB-C when the monitor supports them.
+
 ## 1.13.0
 
 - Choose the modifier combination that arms trackpad and Magic Mouse gestures. The default remains ⌘; settings can record another modifier set such as ⌥ or ⌃⌥.

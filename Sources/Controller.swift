@@ -266,7 +266,7 @@ final class Controller: ObservableObject {
                 if testing && !(0...1).contains(value) { value = 0.5 }
                 lastWritten = value
                 if !(0...1).contains(value) {
-                    problem = zone == .sound ? "Выход без регулировки звука" : "Нет встроенного дисплея"
+                    problem = zone == .sound ? "Выход без регулировки звука" : "Яркость этого дисплея недоступна"
                 }
             }
         }

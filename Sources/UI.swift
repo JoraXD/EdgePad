@@ -378,7 +378,8 @@ final class HUD {
         panel.contentView = NSHostingView(rootView:Indicator(f:f))
     }
     func show(_ zone: Zone,_ text: String,_ level: Double?,_ warning: Bool) {
-        guard let screen = NSScreen.main else { return }
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse,$0.frame,false) }) ?? NSScreen.main else { return }
         f.zone = zone; f.value = level; f.warning = warning; f.text = text
         panel.setFrameOrigin(NSPoint(x:screen.frame.midX-132,y:screen.visibleFrame.minY+64))
         if !panel.isVisible { panel.orderFrontRegardless() }

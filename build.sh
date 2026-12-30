@@ -113,7 +113,7 @@ mkdir -p "$temp/EdgePad.iconset"
 swiftc -module-cache-path "$temp/modules" Tools/Icon.swift -o "$temp/Icon"
 "$temp/Icon" "$temp/EdgePad.iconset" "$app/Contents/Resources/EdgePad.icns"
 clang -fobjc-arc -mmacosx-version-min=14 -O2 -Wall -c Sources/Hardware.m -o "$temp/Hardware.o"
-swiftc -swift-version 5 -O -module-cache-path "$temp/modules" -target "$(uname -m)-apple-macos14.0" -import-objc-header Sources/Hardware.h Sources/*.swift "$temp/Hardware.o" -framework AudioToolbox -framework CoreAudio ${swift_flags[@]+"${swift_flags[@]}"} -o "$app/Contents/MacOS/EdgePad"
+swiftc -swift-version 5 -O -module-cache-path "$temp/modules" -target "$(uname -m)-apple-macos14.0" -import-objc-header Sources/Hardware.h Sources/*.swift "$temp/Hardware.o" -framework AudioToolbox -framework CoreAudio -framework IOKit ${swift_flags[@]+"${swift_flags[@]}"} -o "$app/Contents/MacOS/EdgePad"
 xattr -d com.apple.FinderInfo "$app" 2>/dev/null || true
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"

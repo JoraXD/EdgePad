@@ -2,7 +2,11 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
+#import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
+#import <math.h>
+#import <string.h>
+#import <unistd.h>
 #import <stdatomic.h>
 
 // MultitouchSupport, 64-bit contact-frame ABI. Copy the useful fields before returning.
@@ -244,6 +248,284 @@ static AudioObjectID currentOutput(void) {
 static int (*readDisplay)(CGDirectDisplayID,float *);
 static int (*writeDisplay)(CGDirectDisplayID,float);
 static CGDirectDisplayID display;
+
+// External non-Apple panels are dimmed over DDC/CI (VCP 0x10). HDMI, DisplayPort
+// and USB-C can carry those packets; the Mac talks to DCPAVServiceProxy.
+typedef CFTypeRef IOAVServiceRef;
+static CFDictionaryRef (*createDisplayInfo)(CGDirectDisplayID);
+static IOAVServiceRef (*createAVService)(CFAllocatorRef,io_service_t);
+static IOReturn (*readAV)(IOAVServiceRef,uint32_t,uint32_t,void *,uint32_t);
+static IOReturn (*writeAV)(IOAVServiceRef,uint32_t,uint32_t,void *,uint32_t);
+static IOAVServiceRef ddcService;
+static uint32_t ddcChip=0x37;
+static uint16_t ddcMax=100;
+static bool brightnessDDC;
+static NSObject *brightnessLock;
+static dispatch_queue_t ddcQueue;
+static float ddcPending=-1;
+static IOAVServiceRef ddcPendingService;
+static uint32_t ddcPendingChip;
+static uint16_t ddcPendingMax;
+static bool ddcPumping;
+static CGDirectDisplayID cacheID[16];
+static float cacheLevel[16];
+static uint16_t cacheMax[16];
+static int cacheCount;
+
+static void ensureBrightnessLock(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        brightnessLock=[NSObject new];
+        ddcQueue=dispatch_queue_create("EdgePad.ddc", DISPATCH_QUEUE_SERIAL);
+    });
+}
+
+static void loadNativeBrightness(void) {
+    if(readDisplay && writeDisplay) return;
+    void *lib=framework(@"DisplayServices");
+    if(!lib) return;
+    readDisplay=dlsym(lib,"DisplayServicesGetBrightness");
+    writeDisplay=dlsym(lib,"DisplayServicesSetBrightness");
+}
+
+static void loadDDC(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *core=dlopen("/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay",RTLD_LAZY|RTLD_LOCAL);
+        void *iokit=dlopen("/System/Library/Frameworks/IOKit.framework/IOKit",RTLD_LAZY|RTLD_LOCAL);
+        if(core) createDisplayInfo=dlsym(core,"CoreDisplay_DisplayCreateInfoDictionary");
+        createAVService=dlsym(iokit ?: RTLD_DEFAULT,"IOAVServiceCreateWithService");
+        readAV=dlsym(iokit ?: RTLD_DEFAULT,"IOAVServiceReadI2C");
+        writeAV=dlsym(iokit ?: RTLD_DEFAULT,"IOAVServiceWriteI2C");
+        if(!createAVService) createAVService=dlsym(RTLD_DEFAULT,"IOAVServiceCreateWithService");
+        if(!readAV) readAV=dlsym(RTLD_DEFAULT,"IOAVServiceReadI2C");
+        if(!writeAV) writeAV=dlsym(RTLD_DEFAULT,"IOAVServiceWriteI2C");
+    });
+}
+
+static CGDirectDisplayID cursorDisplay(void) {
+    CGEventRef event=CGEventCreate(NULL);
+    if(!event) return CGMainDisplayID();
+    CGPoint point=CGEventGetLocation(event);
+    CFRelease(event);
+    CGDirectDisplayID ids[16];
+    uint32_t count=0;
+    if(CGGetDisplaysWithPoint(point,16,ids,&count)==kCGErrorSuccess) {
+        for(uint32_t i=0;i<count;++i) if(CGDisplayIsActive(ids[i])) return ids[i];
+    }
+    return CGMainDisplayID();
+}
+
+static bool appleDisplay(CGDirectDisplayID id) {
+    return CGDisplayIsBuiltin(id) || CGDisplayVendorNumber(id)==0x610;
+}
+
+static float cachedBrightness(CGDirectDisplayID id,uint16_t *maxValue) {
+    for(int i=0;i<cacheCount;++i) if(cacheID[i]==id) {
+        if(maxValue) *maxValue=cacheMax[i] ? cacheMax[i] : 100;
+        return cacheLevel[i];
+    }
+    return -1;
+}
+
+static void storeBrightness(CGDirectDisplayID id,float value,uint16_t maxValue) {
+    for(int i=0;i<cacheCount;++i) if(cacheID[i]==id) {
+        cacheLevel[i]=value;
+        if(maxValue) cacheMax[i]=maxValue;
+        return;
+    }
+    if(cacheCount<16) {
+        cacheID[cacheCount]=id;
+        cacheLevel[cacheCount]=value;
+        cacheMax[cacheCount]=maxValue ? maxValue : 100;
+        cacheCount++;
+    }
+}
+
+static uint8_t ddcChecksum(uint8_t seed,const uint8_t *data,int last) {
+    uint8_t value=seed;
+    for(int i=0;i<=last;++i) value^=data[i];
+    return value;
+}
+
+static bool ddcReplyOK(const uint8_t *reply,uint8_t vcp) {
+    if(reply[0]!=0x6E || (reply[1]!=0x88 && reply[1]!=0x51) || reply[2]!=0x02 || reply[4]!=vcp) return false;
+    uint8_t packet[11];
+    memcpy(packet,reply,11);
+    packet[1]=0x88;
+    return ddcChecksum(0x50,packet,9)==reply[10] && reply[3]==0;
+}
+
+static bool ddcWriteRaw(IOAVServiceRef service,uint32_t chip,uint16_t raw) {
+    if(!service || !writeAV) return false;
+    uint8_t packet[6]={0x84,0x03,0x10,(uint8_t)(raw>>8),(uint8_t)(raw&0xFF),0};
+    packet[5]=ddcChecksum(0x6E ^ 0x51,packet,4);
+    bool ok=false;
+    for(int i=0;i<2;++i) {
+        usleep(10000);
+        ok=writeAV(service,chip,0x51,packet,sizeof(packet))==kIOReturnSuccess;
+    }
+    return ok;
+}
+
+static bool ddcReadRaw(IOAVServiceRef service,uint32_t chip,uint16_t *current,uint16_t *maxValue) {
+    if(!service || !writeAV || !readAV) return false;
+    uint8_t send[4]={0x82,0x01,0x10,0};
+    send[3]=ddcChecksum(0x6E,send,2);
+    for(int attempt=0;attempt<3;++attempt) {
+        for(int i=0;i<2;++i) {
+            usleep(10000);
+            writeAV(service,chip,0x51,send,sizeof(send));
+        }
+        usleep(50000);
+        uint8_t reply[12]={0};
+        if(readAV(service,chip,0x51,reply,sizeof(reply))==kIOReturnSuccess && ddcReplyOK(reply,0x10)) {
+            uint16_t max=((uint16_t)reply[6]<<8)|reply[7];
+            uint16_t cur=((uint16_t)reply[8]<<8)|reply[9];
+            if(max==0) max=100;
+            if(current) *current=cur>max ? max : cur;
+            if(maxValue) *maxValue=max;
+            return true;
+        }
+        usleep(20000);
+    }
+    return false;
+}
+
+static void pumpDDCWrites(void) {
+    while(true) {
+        IOAVServiceRef service=NULL;
+        uint32_t chip=0x37;
+        uint16_t max=100;
+        float value=-1;
+        @synchronized(brightnessLock) {
+            if(ddcPending<0) { ddcPumping=false; return; }
+            value=ddcPending;
+            ddcPending=-1;
+            service=ddcPendingService;
+            ddcPendingService=NULL;
+            chip=ddcPendingChip;
+            max=ddcPendingMax ? ddcPendingMax : 100;
+        }
+        uint16_t raw=(uint16_t)lroundf(value*max);
+        if(raw>max) raw=max;
+        ddcWriteRaw(service,chip,raw);
+        if(service) CFRelease(service);
+    }
+}
+
+static bool proxyIsExternal(io_service_t proxy) {
+    CFTypeRef location=IORegistryEntryCreateCFProperty(proxy,CFSTR("Location"),kCFAllocatorDefault,0);
+    bool external=location && CFGetTypeID(location)==CFStringGetTypeID() &&
+        CFStringCompare(location,CFSTR("External"),0)==kCFCompareEqualTo;
+    if(location) CFRelease(location);
+    return external;
+}
+
+static uint32_t chipForProxy(io_service_t proxy) {
+    io_registry_entry_t parent=MACH_PORT_NULL;
+    if(IORegistryEntryGetParentEntry(proxy,kIOServicePlane,&parent)!=KERN_SUCCESS) return 0x37;
+    CFTypeRef provider=IORegistryEntryCreateCFProperty(parent,CFSTR("EPICProviderClass"),kCFAllocatorDefault,0);
+    uint32_t chip=0x37;
+    if(provider && CFGetTypeID(provider)==CFStringGetTypeID() &&
+       CFStringCompare(provider,CFSTR("AppleDCPMCDP29XX"),0)==kCFCompareEqualTo)
+        chip=0xB7;
+    if(provider) CFRelease(provider);
+    IOObjectRelease(parent);
+    return chip;
+}
+
+static IOAVServiceRef copyAVService(io_service_t proxy,uint32_t *chip) {
+    if(!createAVService || !proxyIsExternal(proxy)) return NULL;
+    IOAVServiceRef service=createAVService(kCFAllocatorDefault,proxy);
+    if(service && chip) *chip=chipForProxy(proxy);
+    return service;
+}
+
+static IOAVServiceRef ddcServiceForDisplay(CGDirectDisplayID id,uint32_t *chip) {
+    loadDDC();
+    if(!createAVService) return NULL;
+    io_registry_entry_t adapter=MACH_PORT_NULL;
+    uint64_t adapterID=0;
+    if(createDisplayInfo) {
+        CFDictionaryRef info=createDisplayInfo(id);
+        if(info) {
+            CFStringRef location=CFDictionaryGetValue(info,CFSTR("IODisplayLocation"));
+            io_string_t path;
+            if(location && CFGetTypeID(location)==CFStringGetTypeID() &&
+               CFStringGetCString(location,path,sizeof(path),kCFStringEncodingUTF8))
+                adapter=IORegistryEntryFromPath(kIOMainPortDefault,path);
+            CFRelease(info);
+        }
+    }
+    if(adapter) IORegistryEntryGetRegistryEntryID(adapter,&adapterID);
+    io_iterator_t iterator=MACH_PORT_NULL;
+    io_registry_entry_t root=IORegistryGetRootEntry(kIOMainPortDefault);
+    IOAVServiceRef matched=NULL;
+    uint32_t matchedChip=0x37;
+    IOAVServiceRef lone=NULL;
+    uint32_t loneChip=0x37;
+    int externalCount=0;
+    if(root && IORegistryEntryCreateIterator(root,kIOServicePlane,kIORegistryIterateRecursively,&iterator)==KERN_SUCCESS) {
+        bool framebufferMatches=false;
+        io_service_t service;
+        while((service=IOIteratorNext(iterator))) {
+            if(IOObjectConformsTo(service,"IOMobileFramebuffer")) {
+                uint64_t framebufferID=0;
+                framebufferMatches=adapterID &&
+                    IORegistryEntryGetRegistryEntryID(service,&framebufferID)==KERN_SUCCESS &&
+                    framebufferID==adapterID;
+                IOObjectRelease(service);
+                continue;
+            }
+            io_name_t name;
+            IORegistryEntryGetName(service,name);
+            if(strcmp(name,"DCPAVServiceProxy")==0 && proxyIsExternal(service)) {
+                uint32_t foundChip=0x37;
+                IOAVServiceRef candidate=copyAVService(service,&foundChip);
+                if(candidate) {
+                    externalCount++;
+                    if(lone) CFRelease(lone);
+                    lone=candidate;
+                    loneChip=foundChip;
+                    CFRetain(candidate);
+                    if(framebufferMatches && !matched) {
+                        matched=candidate;
+                        matchedChip=foundChip;
+                    } else CFRelease(candidate);
+                }
+            }
+            IOObjectRelease(service);
+        }
+        IOObjectRelease(iterator);
+    }
+    if(root) IOObjectRelease(root);
+    if(adapter) IOObjectRelease(adapter);
+    if(!matched && lone && externalCount==1) {
+        CGDirectDisplayID ids[16]; uint32_t count=0, others=0;
+        if(CGGetOnlineDisplayList(16,ids,&count)==kCGErrorSuccess) {
+            for(uint32_t i=0;i<count;++i)
+                if(!CGDisplayIsBuiltin(ids[i]) && CGDisplayIsActive(ids[i])) others++;
+        }
+        if(others==1) { matched=lone; matchedChip=loneChip; lone=NULL; }
+    }
+    if(lone) CFRelease(lone);
+    if(matched && chip) *chip=matchedChip;
+    return matched;
+}
+
+static void forgetDDCService(void) {
+    if(ddcService) { CFRelease(ddcService); ddcService=NULL; }
+    ddcChip=0x37;
+    ddcMax=100;
+    brightnessDDC=false;
+}
+
+static bool readNativeBrightness(CGDirectDisplayID id,float *value) {
+    loadNativeBrightness();
+    return readDisplay && writeDisplay && readDisplay(id,value)==0 && isfinite(*value) && *value>=0 && *value<=1;
+}
+
 float getLevel(bool volume) {
     float v=-1;
     if(volume) {
@@ -260,26 +542,85 @@ float getLevel(bool volume) {
         }
         return -1;
     }
-    if(!readDisplay || !writeDisplay) {
-        void *lib=framework(@"DisplayServices");
-        if(!lib) return -1;
-        readDisplay=dlsym(lib,"DisplayServicesGetBrightness");
-        writeDisplay=dlsym(lib,"DisplayServicesSetBrightness");
+    ensureBrightnessLock();
+    CGDirectDisplayID target=cursorDisplay();
+    if(!target || !CGDisplayIsActive(target)) target=CGMainDisplayID();
+    @synchronized(brightnessLock) {
+        display=0;
+        forgetDDCService();
     }
-    if(!readDisplay || !writeDisplay) return -1;
-    CGDirectDisplayID ids[16]; uint32_t count=0;
-    if(CGGetOnlineDisplayList(16,ids,&count)!=kCGErrorSuccess) return -1;
-    for(uint32_t i=0;i<count;++i) {
-        if(CGDisplayIsBuiltin(ids[i])==1 && CGDisplayIsActive(ids[i]) && readDisplay(ids[i],&v)==0){
-            display=ids[i]; return v;
+    if(appleDisplay(target) && readNativeBrightness(target,&v)) {
+        display=target;
+        return v;
+    }
+    uint32_t chip=0x37;
+    IOAVServiceRef service=ddcServiceForDisplay(target,&chip);
+    if(service) {
+        __block uint16_t current=0,max=100;
+        __block bool got=false;
+        dispatch_sync(ddcQueue, ^{ got=ddcReadRaw(service,chip,&current,&max); });
+        @synchronized(brightnessLock) {
+            ddcService=service;
+            ddcChip=chip;
+            ddcMax=max;
+            brightnessDDC=true;
+            display=target;
         }
+        if(got) {
+            v=max ? (float)current/(float)max : 0;
+            storeBrightness(target,v,max);
+            return v;
+        }
+        v=cachedBrightness(target,&max);
+        if(v>=0) {
+            @synchronized(brightnessLock) { ddcMax=max; }
+            return v;
+        }
+        return 0.5f;
+    }
+    if(readNativeBrightness(target,&v)) {
+        display=target;
+        return v;
     }
     return -1;
 }
 
 bool setLevel(bool volume,float value) {
     if(!isfinite(value) || value<0 || value>1) return false;
-    if(!volume) return display && writeDisplay && writeDisplay(display,value)==0;
+    if(!volume) {
+        ensureBrightnessLock();
+        IOAVServiceRef service=NULL;
+        uint32_t chip=0x37;
+        uint16_t max=100;
+        CGDirectDisplayID target=0;
+        bool ddc=false;
+        @synchronized(brightnessLock) {
+            ddc=brightnessDDC;
+            target=display;
+            if(ddc && ddcService) {
+                service=(IOAVServiceRef)CFRetain(ddcService);
+                chip=ddcChip;
+                max=ddcMax;
+            }
+        }
+        if(ddc) {
+            if(!service) return false;
+            storeBrightness(target,value,max);
+            @synchronized(brightnessLock) {
+                ddcPending=value;
+                if(ddcPendingService) CFRelease(ddcPendingService);
+                ddcPendingService=service;
+                ddcPendingChip=chip;
+                ddcPendingMax=max;
+                if(!ddcPumping) {
+                    ddcPumping=true;
+                    dispatch_async(ddcQueue, ^{ pumpDDCWrites(); });
+                }
+            }
+            return true;
+        }
+        return target && writeDisplay && writeDisplay(target,value)==0;
+    }
     if(!output || output!=currentOutput()) return false;
     if(AudioObjectSetPropertyData(output,&levelProp,0,NULL,sizeof(value),&value)!=noErr) return false;
     if(value>0 && readMute()){

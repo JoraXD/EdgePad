@@ -29,11 +29,13 @@ To use another combination, click **⌘  +  жест** in Gestures, hold the mod
 | Start here | Move | Default action |
 | --- | --- | --- |
 | Right edge | Up / down | Raise / lower the current output volume |
-| Left edge | Up / down | Brighten / dim the built-in display |
+| Left edge | Up / down | Brighten / dim the display under the pointer |
 | Bottom edge | Right / left | Seek forward / backward |
 | Top edge in an editor | Right / left | Zoom in / out on the timeline |
 
 Under **Отклик** (Feedback), adjust sensitivity, edge width, Force Touch feedback and the volume click. Haptics mark steps and limits. The macOS indicator option requests the system overlay and falls back to an EdgePad gauge if it cannot detect the overlay. Some HDMI and external audio outputs have fixed system volume.
+
+Brightness applies to the display under the pointer. Built-in and Apple panels use the system brightness service. Other monitors receive a DDC/CI luminance command, including over HDMI, when DDC/CI is enabled on the display. Some docks carry video without those control packets.
 
 ### Editing and playback
 
@@ -149,7 +151,7 @@ The build produces `build/EdgePad.app` with local signing and no Apple notarizat
 
 Start with [Gesture.swift](../Sources/Gesture.swift) and [Profiles.swift](../Sources/Profiles.swift) for motion and routing, [Hardware.m](../Sources/Hardware.m) for device access, [Tray.swift](../Sources/Tray.swift) for menu items, [Clipboard.swift](../Sources/Clipboard.swift) for paste handling and [BlinkDetector.swift](../Sources/BlinkDetector.swift) for blink detection. Regression checks live in [Tests/main.swift](../Tests/main.swift).
 
-Some features depend on private macOS interfaces including MultitouchSupport, DisplayServices, MediaRemote, OSD and MenuBarClientCore. System updates can change their behavior. Test affected hardware and UI paths after upgrading.
+Some features depend on private macOS interfaces including MultitouchSupport, DisplayServices, CoreDisplay, IOAVService, MediaRemote, OSD and MenuBarClientCore. System updates can change their behavior. Test affected hardware and UI paths after upgrading.
 
 
 ### Stable signing for local updates

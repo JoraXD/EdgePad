@@ -7,7 +7,7 @@
 
   [English](README.md) · [Руководство](docs/guide.ru.md) · [История версий](CHANGELOG.md)
 
-  ![Версия 1.13.0](https://img.shields.io/badge/version-1.13.0-blue)
+  ![Версия 1.13.1](https://img.shields.io/badge/version-1.13.1-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
