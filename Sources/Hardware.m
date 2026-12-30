@@ -18,10 +18,30 @@ typedef struct {
 } Contact;
 _Static_assert(sizeof(Contact)==96 && offsetof(Contact,x)==32, "Unexpected contact layout");
 typedef int32_t (*Callback)(void *,const Contact *,int32_t,double,int32_t);
-static void *pad;
+// Main-thread enumeration; callback state is protected independently of device lifecycle.
+@interface EPInputDevice : NSObject
+@property(nonatomic) void *device;
+@property(nonatomic) uint64_t token;
+@property(nonatomic) int kind;
+@property(nonatomic) BOOL tracking;
+@property(nonatomic) BOOL waitForLift;
+@end
+@implementation EPInputDevice
+- (void)dealloc { if (_device) CFRelease(_device); }
+@end
+static NSObject *deviceLock;
+static NSMutableDictionary<NSValue *, EPInputDevice *> *callbackDevices;
+static NSMutableDictionary<NSNumber *, EPInputDevice *> *devices;
 static FrameSink receiver;
 static bool (*running)(void *);
-static void (*start)(void *,int);
+static int (*start)(void *,int);
+static int (*stop)(void *);
+static void (*reg)(void *,Callback);
+static void (*unreg)(void *,Callback);
+static CFArrayRef (*listDevices)(void);
+static void *(*createDefault)(void);
+static int (*getFamily)(void *,int *);
+static int (*getID)(void *,uint64_t *);
 
 bool commandOnly(void) {
     CGEventFlags f = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
@@ -32,9 +52,7 @@ bool commandOnly(void) {
 }
 
 static int32_t frame(void *device,const Contact *data,int32_t n,double t,int32_t num) {
-    static bool tracking = false;
     bool held = commandOnly();
-    if (!held && !tracking) return 0;
     int count=0, ident=0;
     double x=0,y=0;
     if(data && n>0 && n<=16) {
@@ -45,9 +63,19 @@ static int32_t frame(void *device,const Contact *data,int32_t n,double t,int32_t
             x=data[i].x; y=data[i].y;
         }
     }
-    if(!tracking && !count) return 0;
-    tracking = count>0;
-    if(receiver) receiver(count,ident,x,y,held);
+    @synchronized(deviceLock) {
+        EPInputDevice *entry=callbackDevices[[NSValue valueWithPointer:device]];
+        if (!entry) return 0;
+        // A resting finger on a mouse is not a new gesture when Cmd is pressed.
+        if (entry.kind == 1) {
+            if (!count) entry.waitForLift=NO;
+            else if (!held) entry.waitForLift=YES;
+        }
+        bool eligible=held && !entry.waitForLift;
+        if (!entry.tracking && (!eligible || !count)) return 0;
+        entry.tracking=eligible && count>0;
+        if(receiver) receiver(entry.token,entry.kind,eligible ? count : 0,ident,x,y,eligible);
+    }
     return 0;
 }
 
@@ -56,22 +84,92 @@ static void *framework(NSString *name) {
     return dlopen(path.fileSystemRepresentation, RTLD_LOCAL|RTLD_LAZY);
 }
 
-bool trackpadRunning(void) { return pad && (!running || running(pad)); }
-bool startTrackpad(FrameSink sink) {
-    if(pad) { if(!trackpadRunning()) start(pad,0); return trackpadRunning(); }
-    void *lib=framework(@"MultitouchSupport");
-    if(!lib) return false;
-    void *(*create)(void)=dlsym(lib,"MTDeviceCreateDefault");
-    void (*reg)(void *,Callback)=dlsym(lib,"MTRegisterContactFrameCallback");
-    start=dlsym(lib,"MTDeviceStart");
-    running=dlsym(lib,"MTDeviceIsRunning");
-    if(!create || !reg || !start) return false;
-    pad=create();
-    if(!pad) return false;
-    receiver=sink;
-    reg(pad,frame);
-    start(pad,0);
-    return trackpadRunning();
+static int kindForDevice(void *device) {
+    int family=0;
+    if (getFamily && getFamily(device,&family)==0 &&
+        (family==112 || family==113 || family==218)) return 1;
+    return 0;
+}
+
+static void forgetDevice(EPInputDevice *entry) {
+    // Drop callbacks before stopping; never hold the callback lock across private API calls.
+    @synchronized(deviceLock) {
+        [callbackDevices removeObjectForKey:[NSValue valueWithPointer:entry.device]];
+        if(receiver) receiver(entry.token,entry.kind,0,0,0,0,false);
+    }
+    unreg(entry.device,frame);
+    stop(entry.device);
+    [devices removeObjectForKey:@(entry.token)];
+}
+
+static void addDevice(void *device,uint64_t token) {
+    EPInputDevice *entry=[EPInputDevice new];
+    entry.device=(void *)CFRetain(device);
+    entry.token=token;
+    entry.kind=kindForDevice(device);
+    devices[@(token)]=entry;
+    @synchronized(deviceLock) { callbackDevices[[NSValue valueWithPointer:device]]=entry; }
+    reg(device,frame);
+    start(device,0);
+}
+
+uint32_t refreshTouchDevices(FrameSink sink) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        deviceLock=[NSObject new];
+        callbackDevices=[NSMutableDictionary new];
+        devices=[NSMutableDictionary new];
+        void *lib=framework(@"MultitouchSupport");
+        if (!lib) return;
+        createDefault=dlsym(lib,"MTDeviceCreateDefault");
+        listDevices=dlsym(lib,"MTDeviceCreateList");
+        getFamily=dlsym(lib,"MTDeviceGetFamilyID");
+        getID=dlsym(lib,"MTDeviceGetDeviceID");
+        reg=dlsym(lib,"MTRegisterContactFrameCallback");
+        unreg=dlsym(lib,"MTUnregisterContactFrameCallback");
+        start=dlsym(lib,"MTDeviceStart");
+        stop=dlsym(lib,"MTDeviceStop");
+        running=dlsym(lib,"MTDeviceIsRunning");
+    });
+    if (!reg || !start) return 0;
+    @synchronized(deviceLock) { if (sink) receiver=sink; }
+    // Require stable IDs and safe teardown before polling a live device list.
+    if (listDevices && getID && getFamily && unreg && stop) {
+        CFArrayRef list=listDevices();
+        if (list) {
+            NSMutableSet<NSNumber *> *seen=[NSMutableSet new];
+            for (CFIndex i=0;i<CFArrayGetCount(list);i++) {
+                void *device=(void *)CFArrayGetValueAtIndex(list,i);
+                uint64_t token=0;
+                if (!device || getID(device,&token)!=0) continue;
+                [seen addObject:@(token)];
+                EPInputDevice *old=devices[@(token)];
+                if (old && running && !running(old.device) && old.device!=device) {
+                    forgetDevice(old); old=nil;
+                }
+                if (!old) addDevice(device,token);
+                else if (running && !running(old.device)) start(old.device,0);
+            }
+            for (NSNumber *key in devices.allKeys) {
+                if (![seen containsObject:key]) forgetDevice(devices[key]);
+            }
+            CFRelease(list);
+        }
+    } else if (devices.count==0 && createDefault) {
+        // Preserve the original single-device behavior on systems missing private symbols.
+        void *device=createDefault();
+        if (device) {
+            addDevice(device,1);
+            CFRelease(device);
+        }
+    } else {
+        for (EPInputDevice *entry in devices.allValues)
+            if (running && !running(entry.device)) start(entry.device,0);
+    }
+    uint32_t mask=0;
+    for (EPInputDevice *entry in devices.allValues)
+        if (!running || running(entry.device)) mask |= 1u << entry.kind;
+    return mask;
 }
 
 static AudioObjectID output;

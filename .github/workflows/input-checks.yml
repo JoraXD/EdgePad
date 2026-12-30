@@ -1,0 +1,41 @@
+name: Input device checks
+on:
+  pull_request:
+    paths:
+      - Sources/**
+      - Tests/**
+      - build.sh
+      - .github/workflows/input-checks.yml
+  push:
+    branches:
+      - feature/magic-mouse
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Gesture and device isolation checks
+        run: |
+          swiftc Sources/Layout.swift Sources/Gesture.swift Sources/Profiles.swift Tests/InputSurfaceChecks.swift -o /tmp/InputSurfaceChecks
+          /tmp/InputSurfaceChecks
+      - name: Build app without face models
+        run: |
+          test "$(uname -m)" = arm64
+          EDGEPAD_SIGN_IDENTITY=- EDGEPAD_MODEL_FREE=1 bash build.sh
+          bash Tools/create-dmg.sh build/EdgePad.app "$PWD/build/EdgePad.dmg"
+      - name: Upload experimental DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: EdgePad-MagicMouse-preview
+          path: build/EdgePad.dmg
+          if-no-files-found: error

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Experimental Magic Mouse support with automatic input-device discovery, independent per-app zone layouts and sensitivity, and simultaneous trackpad support.
+- Isolate touch streams and suppress scrolling only during captured Cmd mouse gestures; keep mouse haptics disabled.
+- Add device-specific gesture checks and a model-free macOS CI build.
+
 ## 1.12.13
 
 - Added drag-and-drop DMG packaging and automated GitHub preview builds.

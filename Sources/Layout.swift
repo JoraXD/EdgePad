@@ -113,6 +113,13 @@ struct PadSettings: Codable {
         get { layouts[profile.rawValue] ?? PadLayout() }
         set { layouts[profile.rawValue] = newValue }
     }
+    subscript(_ profile:Profile, _ surface:InputSurface) -> PadLayout {
+        get { surface == .trackpad ? self[profile] : layouts["mouse."+profile.rawValue] ?? PadLayout() }
+        set {
+            if surface == .trackpad { self[profile] = newValue }
+            else { layouts["mouse."+profile.rawValue] = newValue }
+        }
+    }
     func ignores(_ id:String) -> Bool { excluded[id.lowercased()] != nil }
     static func restore(_ data:Data?) -> PadSettings {
         guard let data, let value = try? JSONDecoder().decode(Self.self,from:data) else { return Self() }

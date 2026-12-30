@@ -42,7 +42,7 @@ extension Controller {
         stopRecording()
         cancel()
         recording = positive
-        let profile = selected, slot = selection
+        let profile = selected, slot = selection, surface = selectedSurface
         recordToken = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
             guard let self, self.recording != nil, NSApp.isActive else { return event }
             guard !event.isARepeat else { return nil }
@@ -58,7 +58,7 @@ extension Controller {
             if flags.contains(.function) && names[code] == nil && f == nil { title = "fn " + title }
             let chord = Chord(code,title + key,UInt64(flags.rawValue))
             self.stopRecording()
-            self.pads[profile].set(slot,positive,.keys(chord))
+            self.pads[profile,surface].set(slot,positive,.keys(chord))
             return nil
         }
     }

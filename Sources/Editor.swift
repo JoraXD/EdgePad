@@ -4,13 +4,13 @@ struct ZoneEditor: View {
     @ObservedObject var m: Controller
     var z:Zone { m.selection }
     var p:Profile { m.selected }
-    var layout:PadLayout { m.pads[p] }
+    var layout:PadLayout { m.pads[p,m.selectedSurface] }
     var fraction:Double {
         switch z {
         case .undo: return layout.first
         case .cut: return layout.second - layout.first
         case .marker: return 1-layout.second
-        default: return layout.size(z,m.width)
+        default: return layout.size(z,m.editorWidth)
         }
     }
     func line(_ positive:Bool) -> some View {
@@ -30,8 +30,8 @@ struct ZoneEditor: View {
                 if m.recording == positive { m.stopRecording() } else { m.record(positive) }
             }
             Menu {
-                Button("По умолчанию") { m.stopRecording(); m.pads[p].set(z,positive,nil) }
-                Button("Отключить") { m.stopRecording(); m.pads[p].set(z,positive,.off) }
+                Button("По умолчанию") { m.stopRecording(); m.pads[p,m.selectedSurface].set(z,positive,nil) }
+                Button("Отключить") { m.stopRecording(); m.pads[p,m.selectedSurface].set(z,positive,.off) }
             } label: { Image(systemName:"ellipsis") }.menuStyle(.borderlessButton).frame(width:35)
         }
     }
@@ -42,15 +42,15 @@ struct ZoneEditor: View {
                 Spacer()
                 Button("Сбросить зону") {
                     m.stopRecording()
-                    m.pads[p].set(z,true,nil)
-                    m.pads[p].set(z,false,nil)
-                    if z.middle { m.pads[p].first = 1.0/3; m.pads[p].second = 2.0/3 }
-                    else { m.pads[p].resetEdge(z) }
+                    m.pads[p,m.selectedSurface].set(z,true,nil)
+                    m.pads[p,m.selectedSurface].set(z,false,nil)
+                    if z.middle { m.pads[p,m.selectedSurface].first = 1.0/3; m.pads[p,m.selectedSurface].second = 2.0/3 }
+                    else { m.pads[p,m.selectedSurface].resetEdge(z) }
                 }.controlSize(.small)
             }
             HStack {
                 Text(z.horizontal ? "Высота" : "Ширина")
-                Slider(value:Binding(get:{ fraction },set:{ m.pads[p].resize(z,z == .marker ? 1-$0 : $0) }),
+                Slider(value:Binding(get:{ fraction },set:{ m.pads[p,m.selectedSurface].resize(z,z == .marker ? 1-$0 : $0) }),
                        in:z.middle ? 0.18...0.64 : 0.10...0.30,step:0.01)
                 Text("\(Int((fraction*100).rounded()))%").monospacedDigit().frame(width:40)
             }
