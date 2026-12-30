@@ -37,15 +37,14 @@ import AVFoundation
         precondition(!passed && !checking.session.isRunning)
         var rejected = false
         let measuring = EyeTracking(
-            probe: LightProbe(), training: true,
-            measured: { _ in fatalError("no measurements on empty frame") }
+            sequence: FaceSequence(reference: nil), receiveProfile: { _ in fatalError("no profile on blank frame") }
         ) { state in
             if case .failed = state { rejected = true }
-            precondition(state != .learned && state != .matched)
+            precondition(state != .matched && state != .registered)
         }
         measuring.process(sample!)
         measuring.process(sample!)
-        precondition(rejected && !measuring.session.isRunning, "repeated camera timestamp stops trial")
+        precondition(rejected && !measuring.session.isRunning, "repeated camera timestamp stops enrollment")
         print("Blank frame and repeated timestamp checks passed, camera stayed off.")
     }
 }

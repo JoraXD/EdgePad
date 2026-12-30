@@ -25,12 +25,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
         window.delegate = self
         BlinkSession.shared.settingsWindow = window
         m.launchStatus()
+        let center = NSWorkspace.shared.notificationCenter
+        for event in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                      NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(self, selector: #selector(endVisit(_:)), name: event, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(endVisit(_:)), name: .init("com.apple.screenIsLocked"), object: nil)
         m.connect()
         Clipboard.shared.start()
         FaceUnlock.shared.start()
+        EdgePadUpdates.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(wake),name:NSWorkspace.didWakeNotification,object:nil)
         window.center()
         // Login window launches should stay in the menu bar.
@@ -42,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { showSettings() }
         else { Tray.shared.show() }
     }
+    @objc private func endVisit(_ note: Notification) { m.cancelSettingsVisit() }
     @objc func wake() {
         Tray.shared.refresh()
         m.cancel()
@@ -60,13 +70,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         m.launchStatus()
         BlinkSession.shared.windowBecameActive()
     }
+    func applicationDidResignActive(_ notification: Notification) {
+        if m.permission.external { m.permission.resign() }
+        if BlinkSession.shared.session != nil { BlinkSession.shared.cancel() }
+    }
     func applicationDidBecomeActive(_ notification: Notification) {
+        m.check()
         BlinkSession.shared.windowBecameActive()
     }
     func windowWillClose(_ notification: Notification) {
+        m.visible = false
+        m.cancelSettingsVisit()
+        FaceUnlock.shared.stopTest()
         FaceUnlock.shared.cancelSetup()
         BlinkSession.shared.cancel()
-        m.visible = false
         m.testing = false
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

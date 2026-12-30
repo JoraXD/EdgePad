@@ -6,6 +6,11 @@ final class Pointer {
     private var tap: CFMachPort?
     var until: TimeInterval = 0
 
+    func pause() {
+        until = 0
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+    }
+
     func ensureTap() {
         guard AXIsProcessTrusted() else { return }
         if let tap {

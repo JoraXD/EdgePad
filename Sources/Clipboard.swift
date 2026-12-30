@@ -101,7 +101,12 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         if let tap { CFMachPortInvalidate(tap) }
         source = nil; tap = nil; ready = false
     }
+    func pauseForPermission() {
+        close()
+        detach()
+    }
     func check() {
+        guard !Controller.shared.permission.pending else { return }
         guard enabled, !suspended else { return }
         if #available(macOS 15.4,*) {
             let blocked = NSPasteboard.general.accessBehavior == .alwaysDeny
@@ -212,7 +217,7 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         show(copyOnly:false)
     }
     func show(copyOnly:Bool) {
-        guard enabled && !suspended else { return }
+        guard enabled && !suspended && !Controller.shared.permission.pending else { return }
         if copyOnly { target = nil }
         if showing { return }
         self.copyOnly = copyOnly
@@ -265,7 +270,7 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         guard !copy, let app else { return }
         let count = lastChange
         DispatchQueue.main.asyncAfter(deadline:.now()+0.09) {
-            guard self.enabled, !self.suspended, app.isActive, !app.isTerminated,
+            guard self.enabled, !self.suspended, !Controller.shared.permission.pending, app.isActive, !app.isTerminated,
                   NSWorkspace.shared.frontmostApplication == app, !IsSecureEventInputEnabled(),
                   board.changeCount == count, !self.showing else { NSSound.beep(); return }
             Self.paste(app)

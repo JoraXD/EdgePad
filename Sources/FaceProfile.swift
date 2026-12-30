@@ -55,7 +55,8 @@ struct FaceProfile: Equatable {
 
 /// Each attempt requires a centred face and two actions in random order.
 /// A directed turn must be held briefly and followed by a return to centre.
-/// The descriptor is sampled before and after the movements.
+/// The descriptor is sampled before and after the movements. Screen-lock
+/// attempts instead collect a passive quorum without a movement prompt.
 struct FaceSequence {
     enum Direction: CaseIterable { case left, right }
     enum Phase: Equatable {
@@ -63,7 +64,13 @@ struct FaceSequence {
         case turn(Direction)
         case recenter, finish, complete, rejected
     }
+    enum Rejection: String { case referenceMismatch, sampleContinuity, trackingInterrupted }
     private(set) var phase: Phase = .start
+    private(set) var rejection: Rejection?
+    // Initial unstable or mismatching candidates never become evidence. A
+    // small, bounded acquisition window lets the camera settle without
+    // lowering the identity threshold or allowing another unlock attempt.
+    private(set) var initialMisses = 0
     private(set) var samples: [FaceProfile] = []
     private(set) var direction: Direction
     private(set) var blinkFirst: Bool
@@ -91,7 +98,7 @@ struct FaceSequence {
 
     mutating func interrupt() {
         if lockAttempt {
-            if !samples.isEmpty { phase = .rejected } else { lastTime = nil }
+            if !samples.isEmpty { rejection = .trackingInterrupted; phase = .rejected } else { lastTime = nil }
             return
         }
         self = FaceSequence(reference: reference)
@@ -111,24 +118,31 @@ struct FaceSequence {
         let front = abs(yaw) <= 0.15
         switch phase {
         case .start, .finish:
-            guard front, time - lastSample > 0.13 else { return }
+            let interval = lockAttempt && samples.isEmpty ? 0.20 : 0.13
+            guard front, time - lastSample > interval else { return }
             guard let value = sample() else { return }
+            lastSample = time
             if let original = reference, !original.resembles(value) ||
                 (lockAttempt && (original.similarity(value) ?? 0) < 0.60) {
+                if lockAttempt && samples.isEmpty {
+                    initialMisses += 1
+                    if initialMisses < 3 { return }
+                }
+                rejection = .referenceMismatch
                 phase = .rejected
                 return
             }
             if let first = samples.first, !first.resembles(value) {
+                rejection = .sampleContinuity
                 phase = .rejected
                 return
             }
-            lastSample = time
             samples.append(value)
-            if samples.count == 2 { phase = blinkFirst ? .blink : .turn(direction) }
+            if samples.count == 2 { phase = lockAttempt ? .finish : (blinkFirst ? .blink : .turn(direction)) }
             if samples.count == 4 { phase = .complete }
         case .blink:
             guard front && blinked else { return }
-            phase = lockAttempt ? .finish : (blinkFirst ? .turn(direction) : .finish)
+            phase = blinkFirst ? .turn(direction) : .finish
         case .turn(let side):
             // In an unmirrored camera buffer a turn to the user's left
             // moves the nose towards the right side of the image.

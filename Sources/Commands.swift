@@ -38,6 +38,7 @@ extension Controller {
         recording = nil
     }
     func record(_ positive: Bool) {
+        guard !permission.pending else { return }
         stopRecording()
         cancel()
         recording = positive

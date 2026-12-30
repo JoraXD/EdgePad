@@ -74,6 +74,8 @@ struct AppOptions: View {
                 if let error = m.loginError { Text(error).font(.caption).lineLimit(2) }
             }
             Divider()
+            UpdateOptions()
+            Divider()
             HStack {
                 Text("Исключения").font(.headline)
                 Spacer()

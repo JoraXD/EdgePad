@@ -13,6 +13,8 @@ import Foundation
 struct LoginWindowField {
     private let element: AXUIElement
     private let pid: pid_t
+    private let verification: SecureFieldVerification
+    var usesInputHistory: Bool { verification == .inputHistory }
     private static let axMessagingTimeoutSeconds: Float = 0.18
     nonisolated(unsafe) private static let systemWideElement: AXUIElement = {
         let element = AXUIElementCreateSystemWide()
@@ -93,39 +95,113 @@ struct LoginWindowField {
         return value as? Bool
     }
 
-    private static func copyIntAttribute(_ attribute: CFString, from element: AXUIElement) -> Int? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
-        return (value as? NSNumber)?.intValue
+    private static func range(from value: CFTypeRef?) -> CFRange? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        let axValue = unsafeDowncast(value, to: AXValue.self)
+        guard AXValueGetType(axValue) == .cfRange else { return nil }
+        var result = CFRange()
+        guard AXValueGetValue(axValue, .cfRange, &result) else { return nil }
+        return result
     }
 
-    static func empty() -> Self? {
-        guard AXIsProcessTrusted(), CurrentLock.snapshot().isLocked,
-              let el = copyCurrentFocusedElement().0 else { return nil }
+    private static func metadataUnavailable(_ status: AXError) -> Bool {
+        [.attributeUnsupported, .parameterizedAttributeUnsupported, .noValue, .notImplemented].contains(status)
+    }
+
+    private static func characterCount(from element: AXUIElement) -> SecureFieldCount {
+        var directValue: CFTypeRef?
+        let directStatus = AXUIElementCopyAttributeValue(element,
+            kAXNumberOfCharactersAttribute as CFString, &directValue)
+        if directStatus == .success {
+            guard let direct = (directValue as? NSNumber)?.intValue, direct >= 0 else { return .invalid }
+            return .known(direct)
+        }
+        guard metadataUnavailable(directStatus) else { return .invalid }
+        // For Apple's verified single-line secure field only, try documented
+        // range metadata. Do not fetch AXValue, AXSelectedText or any string.
+        func lineRange(_ line: Int) -> (CFRange?, AXError) {
+            var value: CFTypeRef?
+            let status = AXUIElementCopyParameterizedAttributeValue(element,
+                kAXRangeForLineParameterizedAttribute as CFString, NSNumber(value: line), &value)
+            return (status == .success ? range(from: value) : nil, status)
+        }
+        let first = lineRange(0)
+        if metadataUnavailable(first.1) { return .unavailable }
+        guard first.1 == .success, let line = first.0 else { return .invalid }
+        var selectionValue: CFTypeRef?
+        let selectionStatus = AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString,
+                                           &selectionValue)
+        guard selectionStatus == .success else { return .invalid }
+        let extra = lineRange(1)
+        guard extra.1 == .illegalArgument || metadataUnavailable(extra.1) else { return .invalid }
+        guard let count = SecureFieldMetadata.count(direct: nil, line: line, selection: range(from: selectionValue),
+                                         extraLine: false) else { return .invalid }
+        return .known(count)
+    }
+
+    // Diagnostic strings describe only the availability of the secure UI.
+    // Never inspect the text, value, or contents of any field.
+    static func probeEmpty(compatibilityAllowed: () -> Bool = { false }) -> (field: Self?, reason: String) {
+        guard AXIsProcessTrusted(), CurrentLock.snapshot().isLocked else {
+            return (nil, "Нет доступа к активному экрану блокировки.")
+        }
+        guard let el = copyCurrentFocusedElement().0 else {
+            return (nil, "macOS не сообщила, какой элемент в фокусе.")
+        }
         var pid: pid_t = -1
-        guard AXUIElementGetPid(el, &pid) == .success, trusted(pid) else { return nil }
-        let field = Self(element: el, pid: pid)
-        return field.accepts(count: 0) ? field : nil
+        guard AXUIElementGetPid(el, &pid) == .success, trusted(pid) else {
+            return (nil, "Фокус не принадлежит проверенному системному окну входа.")
+        }
+        let candidate = Self(element: el, pid: pid, verification: .counted)
+        if let reason = candidate.focusRejection() { return (nil, reason) }
+        let count = Self.characterCount(from: el)
+        guard let mode = SecureFieldVerification.initial(count, compatibility: compatibilityAllowed()) else {
+            switch count {
+            case .unavailable: return (nil, "macOS скрывает длину поля. Режим совместимости выключен или был ручной ввод.")
+            case .invalid: return (nil, "Не удалось получить достоверное состояние защищённого поля.")
+            case .known: return (nil, "Состояние защищённого поля изменилось.")
+            }
+        }
+        return (Self(element: el, pid: pid, verification: mode), "")
     }
 
-    private func accepts(count: Int) -> Bool {
-        guard AXIsProcessTrusted(), CurrentLock.snapshot().isLocked,
-              let focus = Self.copyCurrentFocusedElement().0, CFEqual(focus, element),
-              Self.copyBoolAttribute(kAXEnabledAttribute as CFString, from: focus) == true,
-              Self.copyStringAttribute(kAXSubroleAttribute as CFString, from: focus) == kAXSecureTextFieldSubrole as String ||
-              Self.copyStringAttribute(kAXRoleAttribute as CFString, from: focus) == kAXSecureTextFieldSubrole as String,
-              Self.copyIntAttribute(kAXNumberOfCharactersAttribute as CFString, from: focus) == count
-        else { return false }
-        return true
+    // Pin the verified field and its verification mode for the whole attempt.
+    // Never switch from a counted field to the weaker fallback mid-submission.
+    func isReady(compatibilityAllowed: () -> Bool) -> Bool {
+        accepts(count: 0, compatibilityAllowed: compatibilityAllowed) && Self.trusted(pid)
+    }
+
+    private func focusRejection() -> String? {
+        guard AXIsProcessTrusted(), CurrentLock.snapshot().isLocked else {
+            return "Нет доступа к активному экрану блокировки."
+        }
+        guard let focus = Self.copyCurrentFocusedElement().0, CFEqual(focus, element) else {
+            return "Фокус системного окна изменился."
+        }
+        guard Self.copyBoolAttribute(kAXEnabledAttribute as CFString, from: focus) == true else {
+            return "Поле пароля недоступно для ввода."
+        }
+        guard Self.copyStringAttribute(kAXSubroleAttribute as CFString, from: focus) == kAXSecureTextFieldSubrole as String ||
+              Self.copyStringAttribute(kAXRoleAttribute as CFString, from: focus) == kAXSecureTextFieldSubrole as String else {
+            return "В фокусе нет защищённого поля пароля."
+        }
+        return nil
+    }
+
+    private func accepts(count: Int, compatibilityAllowed: () -> Bool) -> Bool {
+        guard focusRejection() == nil else { return false }
+        return verification.allows(Self.characterCount(from: element), expected: count,
+                                   compatibility: compatibilityAllowed())
     }
 
     // Only the active user's preconfigured Keychain item can supply text.
     // Never dispatch through a global tap or fall back to the clipboard.
-    func submit(for profile: FaceProfile, valid: () -> Bool) -> Bool {
-        guard valid(), accepts(count: 0), Self.trusted(pid),
-              var bytes = UnlockStore.read(for: profile) else { return false }
+    func submit(for profile: FaceProfile, compatibilityAllowed: () -> Bool = { false }, diagnostics: (String) -> Void = { _ in }, valid: () -> Bool) -> Bool {
+        guard valid() else { diagnostics("submission.authorizationExpired"); return false }
+        guard accepts(count: 0, compatibilityAllowed: compatibilityAllowed), Self.trusted(pid) else { diagnostics("submission.fieldRejected"); return false }
+        guard var bytes = UnlockStore.read(for: profile) else { diagnostics("submission.keychainUnavailable"); return false }
         defer { bytes.resetBytes(in: 0..<bytes.count) }
-        guard let source = CGEventSource(stateID: .privateState) else { return false }
+        guard let source = CGEventSource(stateID: .privateState) else { diagnostics("submission.eventSourceUnavailable"); return false }
         func send(_ code: CGKeyCode, _ units: inout [UniChar]) -> Bool {
             guard let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
                   let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
@@ -135,7 +211,7 @@ struct LoginWindowField {
             if !units.isEmpty {
                 down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
             }
-            guard valid() else { return false }
+            guard valid(), !usesInputHistory || compatibilityAllowed() else { return false }
             down.postToPid(pid)
             up.postToPid(pid)
             return true
@@ -143,20 +219,20 @@ struct LoginWindowField {
         // UTF-16 stored locally by the setup view. Preserve surrogate pairs.
         var position = 0
         while position < bytes.count {
-            guard valid(), accepts(count: position / 2) else { return false }
+            guard valid(), accepts(count: position / 2, compatibilityAllowed: compatibilityAllowed) else { diagnostics("submission.revalidationFailed"); return false }
             let start = position
             let first = bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: position, as: UInt16.self) }
             position += (0xD800...0xDBFF).contains(first) ? 4 : 2
-            guard position <= bytes.count else { return false }
+            guard position <= bytes.count else { diagnostics("submission.invalidStoredData"); return false }
             var units = bytes.withUnsafeBytes { raw in
                 stride(from: start, to: position, by: 2).map { raw.loadUnaligned(fromByteOffset: $0, as: UInt16.self) }
             }
             defer { _ = units.withUnsafeMutableBytes { memset_s($0.baseAddress!, $0.count, 0, $0.count) } }
-            guard send(0, &units) else { return false }
+            guard send(0, &units) else { diagnostics("submission.eventAborted"); return false }
             usleep(25_000)
         }
         var noText: [UniChar] = []
-        guard valid(), accepts(count: position / 2), Self.trusted(pid) else { return false }
+        guard valid(), accepts(count: position / 2, compatibilityAllowed: compatibilityAllowed), Self.trusted(pid) else { diagnostics("submission.finalFieldRejected"); return false }
         return send(CGKeyCode(kVK_Return), &noText)
     }
 }

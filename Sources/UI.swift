@@ -121,7 +121,7 @@ struct SettingsView: View {
         case 6: return "Обработка на этом Mac"
         case 5: return "История очищается при блокировке"
         case 4: return "Правый клик по стрелке открывает настройки"
-        case 3: return "EdgePad 1.12.0"
+        case 3: return "EdgePad \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")"
         default: return "Профили переключаются автоматически"
         }
     }
@@ -223,7 +223,7 @@ struct SettingsView: View {
                 Text("EdgePad").font(.system(size:22,weight:.semibold,design:.rounded))
                 Spacer()
                 Circle().fill(!m.running ? Color.orange : m.enabled ? Color.green : Color.secondary).frame(width:7,height:7)
-                Text(!m.running ? "Нет подключения" : m.enabled ? "Жесты" : "Жесты на паузе").foregroundStyle(.secondary)
+                Text(m.permission.pending ? "Запрос macOS" : !m.running ? "Нет подключения" : m.enabled ? "Жесты" : "Жесты на паузе").foregroundStyle(.secondary)
                 Toggle("Жесты",isOn:$m.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
             HStack(spacing:10) {
@@ -275,10 +275,17 @@ struct SettingsView: View {
                     }
                 }.frame(maxWidth:.infinity,minHeight:202,alignment:.topLeading).padding(14).edgeGlass()
             }
-            if !m.running || !m.access {
+            if m.permission.external {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Подтверди доступ в macOS и вернись в EdgePad.").font(.callout)
+                    Spacer()
+                    Button("Отмена") { m.cancelSettingsVisit() }.controlSize(.small)
+                }.padding(11).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            } else if !m.running || !m.access {
                 HStack(spacing:10) {
                     Image(systemName: m.running ? "hand.raised" : "exclamationmark.triangle").foregroundStyle(.orange)
-                    Text(m.running ? "Нет доступа к управлению. Если он уже включён, удали EdgePad из списка и добавь снова." : "Нет сигнала от трекпада. Попробуй подключиться снова.")
+                    Text(m.running ? (m.permissionMessage ?? "Разреши управление Mac. Если EdgePad нет в списке, добавь его через «+».") : "Нет сигнала от трекпада. Попробуй подключиться снова.")
                         .font(.callout).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                     VStack(spacing:6) {
@@ -290,7 +297,7 @@ struct SettingsView: View {
                                 NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                             }
                         }
-                    }.controlSize(.small)
+                    }.controlSize(.small).disabled(m.permission.pending)
                 }.padding(11).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
             }
             Divider()

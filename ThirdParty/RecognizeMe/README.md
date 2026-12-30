@@ -8,4 +8,10 @@ Model files come from the [1.9.0 arm64 release](https://github.com/RyoShiori/Rec
 
 EdgePad uses the 0.52 cosine bin from calibration_lut.json for AdaFace and the 0.53 median log_cosine cutoff from manifest.json for AntiSpoofLiveness. The legacy Vision filter retains its original threshold. Upstream accuracy estimates do not transfer to this application. Use the on-device trial workflow to evaluate real performance.
 
-In the opt-in screen-lock path every frame must independently reach 0.53 for presentation detection and 0.60 for similarity to the saved owner. The four-frame continuity and blink checks are separate. No real-world false accept rate has been established.
+In the opt-in screen-lock path every frame must independently reach 0.53 for presentation detection and 0.60 for similarity to the saved owner. Four-frame continuity is checked independently. Since EdgePad 1.12.10 lock-screen matching uses a passive quorum; foreground movement prompts are unchanged. No real-world false accept rate has been established.
+
+EdgePad 1.12.6 adapts the immediate lock-cycle orchestration described by upstream `RecognizeMe/Agent/LockScreenUnlockAgent.swift` at the pinned commit: lock preflight, recognition, secure field check, confirmation, and local event diagnostics. The original private CGS island presentation and password injection strategy are not imported. EdgePad retains its own camera, single-use authorization and credential store.
+
+EdgePad 1.12.8 adapts the upstream `LockScreenPasswordInjector.swift` hardware-input-history compatibility idea for `NSSecureTextField` when length metadata is unavailable. Unlike upstream, this mode is explicitly opt-in and does not permit or clear wake keys; it preserves the observed lock boundary and prohibits a second submission.
+
+EdgePad 1.12.10 adapts the concurrent per-frame identity/PAD branches of upstream `RecognizeMe/Pipeline/Matching/IdentityMatcher.swift` (GPL-3.0-only, pinned commit above). The local four-frame quorum retains EdgePad's existing per-frame thresholds, continuity and frozen-frame rejection; there is no blink prompt in lock-screen matching. This is not a wholesale import of the upstream adjudicator or security assurance. Both branches must return results before evidence is used.

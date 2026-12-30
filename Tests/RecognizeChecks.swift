@@ -29,10 +29,26 @@ import CoreImage
         precondition(AntiSpoofCropSpec.cropRect(visionBoundingBox: .zero, imageWidth: 640, imageHeight: 480) == nil)
         let pad = AntiSpoofCropExtractor.extractGrayscaleCrop(from: image, cropRectTopLeft: area)!
         precondition(pad.count == 384 * 384 && abs(Int(pad[0]) - 76) <= 1)
-        let model = try RecognizeMe(directory: path)
+        let cache = UnlockModelCache()
+        let model = try cache.model(for: path)
+        var cacheHit = false
+        let reused = try cache.model(for: path) { cacheHit = $0 == "models.cacheHit" }
+        precondition(model === reused && cacheHit)
+        cache.clear()
+        let reloaded = try cache.model(for: path)
+        precondition(reloaded !== model)
         let id = try model.identify(crop)
         let prob = try model.liveness(pad)
         precondition((0...1).contains(prob) && id.isAdaFace && id.vector.count == 512)
+        DispatchQueue.concurrentPerform(iterations: 4) { branch in
+            if branch.isMultiple(of: 2) {
+                let concurrentID = try! model.identify(crop)
+                precondition((concurrentID.similarity(id) ?? 0) > 0.999)
+            } else {
+                let concurrentPAD = try! model.liveness(pad)
+                precondition(abs(concurrentPAD - prob) < 0.001)
+            }
+        }
         precondition(FaceProfile(data: id.data)!.resembles(id))
         precondition(FaceProfile(revision: FaceProfile.adaRevision, values: [Float](repeating: 1, count: 64)) == nil)
         let old = FaceProfile(revision: 1, values: id.vector)!

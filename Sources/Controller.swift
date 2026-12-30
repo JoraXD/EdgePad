@@ -1,5 +1,6 @@
 import SwiftUI
 import ApplicationServices
+import AVFoundation
 
 private func store(_ key: String, _ value: Any) { UserDefaults.standard.set(value, forKey:key) }
 private func load<T>(_ key: String, _ fallback: T) -> T { UserDefaults.standard.object(forKey:key) as? T ?? fallback }
@@ -23,7 +24,17 @@ final class Controller: ObservableObject {
     @Published var approval = false
     @Published var recording: Bool?
     var recordToken: Any?
-    @Published var page = 0 { didSet { stopRecording(); if page >= 3 && testing { testing = false } } }
+    @Published var page = 0 {
+        didSet {
+            stopRecording()
+            if page >= 3 && testing { testing = false }
+            if oldValue == 6 && page != 6 {
+                BlinkSession.shared.cancel()
+                FaceUnlock.shared.cancelSetup()
+                FaceUnlock.shared.stopTest()
+            }
+        }
+    }
     @Published var selection = Zone.zoom { didSet { stopRecording() } }
     @Published var selected = Profile.general { didSet { stopRecording(); cancel(); message = nil } }
     private var targetApp: NSRunningApplication?
@@ -69,7 +80,10 @@ final class Controller: ObservableObject {
         }
     }
     @Published var levels = ""
+    @Published var permission = PermissionFlow()
+    @Published var permissionMessage: String?
     @Published var access = false
+    @Published private(set) var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @Published var running = false
     @Published var location: CGPoint?
     @Published var active: Zone?
@@ -99,19 +113,20 @@ final class Controller: ObservableObject {
         }
     }
     func check() {
+        let trusted = AXIsProcessTrusted()
+        if access != trusted { access = trusted }
+        let camera = AVCaptureDevice.authorizationStatus(for: .video)
+        if cameraStatus != camera { cameraStatus = camera }
+        if trusted && permissionMessage != nil { permissionMessage = nil }
+        if permission.pending {
+            updatePermission(trusted: trusted)
+            return
+        }
         Tray.shared.checkAccess()
         Clipboard.shared.check()
-        if access != AXIsProcessTrusted() { access = AXIsProcessTrusted() }
         Pointer.shared.ensureTap()
         if running != trackpadRunning() { running = trackpadRunning() }
         if gesture.capturing && !commandOnly() { cancel() }
-    }
-    func permissions() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key:true] as CFDictionary)
-        if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
     }
     func cancel() {
         gesture = Gesture()
@@ -126,6 +141,7 @@ final class Controller: ObservableObject {
         Pointer.shared.until = 0
     }
     func receive(_ count: Int32, _ p: Touch, _ held: Bool, _ time: TimeInterval) {
+        guard !permission.pending else { return }
         if !enabled || !held || count == 0 || recording != nil { cancel(); return }
         if time-lastFrame > 0.45 { cancel() }
         lastFrame = time

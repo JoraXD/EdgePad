@@ -2,21 +2,20 @@ import AVFoundation
 import CoreImage
 import Vision
 
-/// Extract on the capture queue. Only guidance, surface measurements and the
+/// Extract on the capture queue. Only guidance and the
 /// final descriptor leave it. Never export or retain a sample buffer.
 final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     enum Status: Equatable {
-        case starting, center, closer, single, open, blink, reopen, done
+        case starting, warming, center, closer, single, open, blink, reopen, done
         case failed(String)
         case turn(FaceSequence.Direction)
         case recenter, scanning, matched, registered
-        case lighting(LightCue)
-        case learned, mismatch
-        case blocked(TrialResult)
+        case mismatch, blocked
 
         var instruction: String {
             switch self {
             case .starting: return "Включаю камеру…"
+            case .warming: return "Камера адаптируется к освещению…"
             case .center: return "Посмотри прямо в камеру"
             case .closer: return "Придвинься чуть ближе"
             case .single: return "В кадре должно быть одно лицо"
@@ -31,10 +30,8 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             case .scanning: return "Смотри прямо"
             case .matched: return "Лицо совпало с профилем"
             case .registered: return "Профиль сохранён"
-            case .lighting(let cue): return cue.index == 0 ? "Не двигайся несколько секунд" : "Смотри в камеру"
-            case .learned: return "Образец добавлен"
             case .mismatch: return "Лицо не совпало"
-            case .blocked(let reason): return reason.title
+            case .blocked: return "Не удалось подтвердить живое лицо"
             }
         }
     }
@@ -43,18 +40,14 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let session = AVCaptureSession()
     private var stopped = false
     private let report: (Status) -> Void
+    private let lifecycle: (String) -> Void
+    private var didReportFirstFrame = false
+    private var exposureStart: Double?
+    private var exposureReady = false
     private var sequence: FaceSequence?
-    private var probe: LightProbe?
     private let canCapture: () -> Bool
-    private let training: Bool
-    private let classifier: LocalClassifier?
-    private let measured: ((ProbeReport) -> Void)?
-    private var probeFinished = false
-    private var lastProbeBox: CGRect?
-    private var probeStarted: Double?
     private var recognition: RecognizeMe?
     private var evidence = [RecognizeObservation]()
-    private var firstPrint: FaceProfile?
     private var lastCameraTime: Double?
     private var completed = false
     private var missingPrints = 0
@@ -78,18 +71,15 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         options: [CIDetectorAccuracy: CIDetectorAccuracyLow, CIDetectorMinFeatureSize: 0.3])
 
     init(
-        sequence: FaceSequence? = nil, probe: LightProbe? = nil, training: Bool = false,
-        classifier: LocalClassifier? = nil, measured: ((ProbeReport) -> Void)? = nil,
+        sequence: FaceSequence? = nil,
         receiveProfile: ((FaceProfile) -> Void)? = nil,
         canCapture: @escaping () -> Bool = { true },
+        lifecycle: @escaping (String) -> Void = { _ in },
         report: @escaping (Status) -> Void
     ) {
         self.canCapture = canCapture
+        self.lifecycle = lifecycle
         self.sequence = sequence
-        self.probe = probe
-        self.training = training
-        self.classifier = classifier
-        self.measured = measured
         self.receiveProfile = receiveProfile
         self.report = report
     }
@@ -104,28 +94,36 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         queue.async { [self] in
             guard !stopped else { return }
             if sequence?.usesRecognizeMe == true {
-                guard #available(macOS 15, *), let root = Bundle.main.resourceURL else {
+                lifecycle("models.loading")
+                guard #available(macOS 15, *) else {
                     send(.failed("Для RecognizeMe нужна macOS 15 или новее."))
                     return
                 }
-                let folder = root.appendingPathComponent("RecognizeMe")
+                guard let folder = ModelResources.directory() else {
+                    send(.failed("Не найдены проверенные модели RecognizeMe. Проверь сборку EdgePad."))
+                    return
+                }
                 do {
-                    recognition = try RecognizeMe(directory: folder)
-                } catch {
-                    do { recognition = try RecognizeMe(directory: folder, units: .cpuOnly) }
-                    catch {
-                        send(.failed("Не удалось загрузить модели RecognizeMe. Проверь сборку EdgePad."))
-                        return
+                    if sequence?.lockAttempt == true {
+                        recognition = try UnlockModelCache.shared.model(for: folder, event: lifecycle)
+                    } else {
+                        do { recognition = try RecognizeMe(directory: folder) }
+                        catch { recognition = try RecognizeMe(directory: folder, units: .cpuOnly) }
                     }
+                } catch {
+                    send(.failed("Не удалось загрузить модели RecognizeMe. Проверь сборку EdgePad."))
+                    return
                 }
             }
+            lifecycle("models.ready")
             // Let any cancellation queued during warmup run before camera startup.
             queue.async { [self] in openCamera() }
         }
     }
 
     private func openCamera() {
-        guard !stopped && canCapture() else { return }
+        guard !stopped && canCapture() else { lifecycle("camera.cancelled.beforeOpen"); return }
+        lifecycle("camera.configuring")
         guard
             let camera = AVCaptureDevice.default(
                 .builtInWideAngleCamera, for: .video, position: .unspecified),
@@ -151,20 +149,11 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             c.automaticallyAdjustsVideoMirroring = false
             c.isVideoMirrored = false
         }
-        guard canCapture() else { return }
+        guard canCapture() else { lifecycle("camera.cancelled.beforeStart"); return }
+        lifecycle("camera.starting")
         session.startRunning()
+        lifecycle(session.isRunning ? "camera.running" : "camera.notRunning")
         if !session.isRunning { send(.failed("Камера занята")) }
-    }
-
-    func displayed(_ cue: LightCue) {
-        queue.async { [self] in
-            guard !stopped, !completed else { return }
-            guard let clock = session.synchronizationClock else {
-                failMeasurement("Не удалось синхронизировать экран и камеру.")
-                return
-            }
-            probe?.presented(cue, at: CMClockGetTime(clock).seconds)
-        }
     }
 
     private func failMeasurement(_ text: String = "Попытка прервана. Держи лицо в кадре.") {
@@ -188,71 +177,6 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
     }
 
-    private func illuminate(_ image: CVPixelBuffer, _ face: VNFaceObservation, at time: Double) {
-        guard var active = probe else { return }
-        guard let yaw = face.yaw?.doubleValue, abs(yaw) < 0.19,
-            abs(face.pitch?.doubleValue ?? 0) < 0.32,
-            let value = SurfaceSample.read(image, box: face.boundingBox)
-        else {
-            if probeStarted != nil { failMeasurement() } else { send(.center) }
-            return
-        }
-        let box = face.boundingBox
-        if let origin = lastProbeBox,
-            abs(box.midX - origin.midX) > origin.width * 0.22
-                || abs(box.midY - origin.midY) > origin.height * 0.22
-                || abs(box.width / origin.width - 1) > 0.25
-        {
-            failMeasurement("Лицо сместилось. Повтори попытку.")
-            return
-        }
-        if probeStarted == nil {
-            if !training {
-                guard let first = descriptor(image, face: face) else {
-                    if !completed { send(.center) }
-                    return
-                }
-                firstPrint = first
-            }
-            lastProbeBox = box
-            probeStarted = time
-        }
-        let step = active.observe(value, at: time)
-        probe = active
-        switch step {
-        case .display(let cue): send(.lighting(cue))
-        case .measuring: break
-        case .invalid: failMeasurement("Проверь свет и положение лица. Данных недостаточно.")
-        case .finished(let sample):
-            let accepted: Bool?
-            do { accepted = try classifier?.predict(sample.inputs) } catch {
-                failMeasurement("Ошибка Core ML. Проверь локальную модель.")
-                return
-            }
-            let result = ProbeReport(features: sample, modelAccepted: accepted)
-            measured?(result)
-            probe = nil
-            probeFinished = true
-            if training {
-                completed = true
-                send(.learned)
-                return
-            }
-            if let rejection = result.rejection {
-                completed = true
-                send(.blocked(rejection))
-                return
-            }
-            guard sequence != nil, let firstPrint,
-                let after = descriptor(image, face: face), firstPrint.resembles(after)
-            else {
-                if !completed { failMeasurement("Не удалось подтвердить непрерывность съёмки.") }
-                return
-            }
-            send(.scanning)
-        }
-    }
-
     func stop() {
         queue.async { [self] in
             stopped = true
@@ -260,6 +184,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 output.setSampleBufferDelegate(nil, queue: nil)
             }
             if session.isRunning { session.stopRunning() }
+            lifecycle("camera.stopped")
         }
     }
 
@@ -284,7 +209,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     // Keep working if Vision cannot allocate its processing buffers. Stay
     // with one detector for the rest of the session to avoid mixing baselines.
     private func processFallback(_ buffer: CVPixelBuffer, at time: Double) {
-        guard sequence == nil, probe == nil, !probeFinished else {
+        guard sequence == nil else {
             send(.failed("Vision недоступен. Сравнение остановлено."))
             return
         }
@@ -338,17 +263,18 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     }
 
     func process(_ sample: CMSampleBuffer) {
-        guard !stopped, !completed, probe != nil || sequence != nil || blink.phase != .complete,
+        guard !stopped, !completed, sequence != nil || blink.phase != .complete,
             let buffer = CMSampleBufferGetImageBuffer(sample)
         else {
             return
         }
+        if !didReportFirstFrame { didReportFirstFrame = true; lifecycle("camera.firstFrame") }
         if sequence?.lockAttempt == true && !canCapture() {
             failMeasurement("Попытка остановлена")
             return
         }
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-        if sequence != nil || probe != nil || probeFinished {
+        if sequence != nil {
             guard timestamp.isFinite, lastCameraTime.map({ timestamp > $0 }) ?? true else {
                 failMeasurement("Сбой временных меток камеры.")
                 return
@@ -356,6 +282,19 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             lastCameraTime = timestamp
         }
         let now = timestamp.isFinite ? timestamp : ProcessInfo.processInfo.systemUptime
+        // The first frames after AVCaptureSession starts can be underexposed
+        // or blurred while the built-in camera settles. Never use them as
+        // lock-screen identity or PAD evidence.
+        if sequence?.lockAttempt == true, !exposureReady {
+            if exposureStart == nil {
+                exposureStart = now
+                lifecycle("camera.exposureSettling")
+                send(.warming)
+            }
+            guard now - (exposureStart ?? now) >= 0.45 else { return }
+            exposureReady = true
+            lifecycle("camera.exposureReady")
+        }
         if visionErrors >= 3 {
             processFallback(buffer, at: now)
             return
@@ -364,10 +303,6 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             try FaceDescriptor.perform(request, on: buffer)
             visionErrors = 0
         } catch {
-            if probeStarted != nil {
-                failMeasurement("Vision прервал обработку.")
-                return
-            }
             visionErrors += 1
             if visionErrors == 3 {
                 blink.reset()
@@ -382,10 +317,6 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         guard faces.count == 1, let face = faces.first else {
             if sequence?.lockAttempt == true && (faces.count > 1 || sequence?.samples.isEmpty == false) {
                 failMeasurement("Лицо потеряно или в кадре несколько человек")
-                return
-            }
-            if probeStarted != nil {
-                if faces.count > 1 || now - (lastSeen ?? now) >= 0.18 { failMeasurement() }
                 return
             }
             if faces.count > 1 || now - (lastSeen ?? now) >= 0.18 {
@@ -403,37 +334,25 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             return
         }
         let box = face.boundingBox
-        if probeStarted != nil, let prev = previousBox,
-            now - (lastSeen ?? now) > 0.38 || box.width <= 0.16
-                || prev.intersection(box).width < min(prev.width, box.width) * 0.55
-                || prev.intersection(box).height < min(prev.height, box.height) * 0.55
-        {
-            failMeasurement()
-            return
-        }
         if let lastSeen, now - lastSeen > 0.32 {
-            if probeStarted != nil {
-                failMeasurement()
-                return
-            }
             sequence?.interrupt()
             blink.reset()
         }
         lastSeen = now
         trackPosition(box)
-        guard box.width > (sequence == nil && probe == nil ? 0.13 : 0.16) else {
+        guard box.width > (sequence == nil ? 0.13 : 0.16) else {
             sequence?.interrupt()
             blink.reset()
             send(.closer)
             return
         }
-        if probe != nil {
-            illuminate(buffer, face, at: now)
-            return
-        }
         if let step = sequence?.phase {
-            if step == .rejected { failMeasurement("Потеряно отслеживание лица"); return }
+            if step == .rejected {
+                if let rejection = sequence?.rejection { lifecycle("recognition.rejected.\(rejection.rawValue)") }
+                failMeasurement("Потеряно отслеживание лица"); return
+            }
             guard let yaw = face.yaw?.doubleValue, abs(face.pitch?.doubleValue ?? 0) < 0.44 else {
+                blink.reset()
                 send(.center)
                 return
             }
@@ -479,13 +398,26 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private func advance(_ buffer: CVPixelBuffer, face: VNFaceObservation, yaw: Double, at time: Double) {
         guard var current = sequence else { return }
         if current.samples.isEmpty { evidence.removeAll(keepingCapacity: true) }
+        let oldSampleCount = current.samples.count
+        let oldMisses = current.initialMisses
+        let oldEvidenceCount = evidence.count
         current.observe(yaw: yaw, at: time, blinked: blink.phase == .complete) {
             let value = descriptor(buffer, face: face, collect: true)
             missingPrints = value == nil ? missingPrints + 1 : 0
             return value
         }
+        // discard PAD observations for candidates that did not become part
+        // of the accepted identity sequence. No cross-person evidence mixing.
+        if current.samples.count == oldSampleCount, evidence.count > oldEvidenceCount {
+            evidence.removeSubrange(oldEvidenceCount..<evidence.count)
+        }
         guard !completed else { return }
         sequence = current
+        if current.lockAttempt {
+            if current.initialMisses != oldMisses { lifecycle("recognition.initialCandidateRejected") }
+            if current.samples.count > oldSampleCount { lifecycle("recognition.sampleAccepted") }
+            if current.phase == .complete { lifecycle("recognition.passiveQuorumReady") }
+        }
         blink.reset()
         guard missingPrints < 5 else {
             completed = true
@@ -503,10 +435,6 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 send(.failed("Сравнение не завершено"))
                 return
             }
-            if let firstPrint, !firstPrint.resembles(profile) {
-                send(.mismatch)
-                return
-            }
             if current.usesRecognizeMe {
                 guard evidence.map(\.identity) == current.samples else {
                     send(.failed("Не хватает кадров для проверки."))
@@ -515,13 +443,14 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 guard RecognizeObservation.passes(evidence),
                       !current.lockAttempt || evidence.allSatisfy({ $0.live >= 0.53 })
                 else {
-                    send(.blocked(.classifier))
+                    send(.blocked)
                     return
                 }
             }
             receiveProfile(profile)
         case .rejected:
             completed = true
+            if let rejection = current.rejection { lifecycle("recognition.rejected.\(rejection.rawValue)") }
             send(.mismatch)
         }
     }

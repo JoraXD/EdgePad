@@ -17,3 +17,24 @@ xcuserdata/
 EdgePad-Results*.csv
 *.mlmodel
 *.mlmodelc/
+
+# Local public certificate fingerprint; private keys stay in Keychain.
+.signing-identity
+
+# Third-party model weights, generated packages and local private data.
+*.mlpackage/
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.pkg
+*.dmg
+*.log
+*.xcarchive/
+*.pem
+*.pfx
+.env.*
+
+# Machine-specific updater SDK path and local private key export files.
+.sparkle-sdk-path
+*.ed25519

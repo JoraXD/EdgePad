@@ -1,0 +1,50 @@
+# Changelog
+
+## 1.12.12
+
+- Added GitHub stable-release checking in System settings, including automatic checks and release notes.
+- Added optional Sparkle signed-update integration for configured builds and a maintainer release workflow.
+- Preserve verified local model weights outside the app bundle before enabling installation; public release assets exclude model weights.
+
+## 1.12.11
+
+- Simplified face setup to two pages: Face and Unlock.
+- Removed the experimental training, comparison and reporting interface and its obsolete local light-response classifier, CSV and statistics code.
+- Preserved face registration, passive face unlock, the Keychain profile, and optional troubleshooting diagnostics.
+
+## 1.12.10
+
+- Passive face unlock: four consistent identity and liveness observations, without a deliberate blink.
+- Parallel evaluation of AdaFace and AntiSpoofLiveness on the same frame.
+- Preserved per-frame thresholds, continuity checks and one-shot secure-field submission safeguards.
+- Updated source distribution documentation, model preparation and third-party notices.
+
+## 1.12.9
+
+- Added local model prewarming and reuse without opening the camera.
+- Added a bounded display-idle assertion for an active verification attempt.
+- Improved the blink readiness prompt (superseded for lock-screen verification in 1.12.10).
+
+## 1.12.8
+
+- Added opt-in secure-field compatibility for macOS versions that mask password-field length.
+- Retained observed lock transition, user-input checks and single-submission behavior.
+
+## 1.12.7
+
+- Improved camera exposure settling and initial face acquisition.
+- Added more detailed stage diagnostics for lock-screen recognition.
+
+## 1.12.6
+
+- Added lock-screen flow diagnostics and status reporting.
+- Adapted the immediate lock-cycle orchestration from RecognizeMe.
+
+## 1.12.0
+
+- Integrated the opt-in RecognizeMe-based unlock workflow and password-free rehearsal.
+- Included explicit permissions, local credentials, and profile eligibility checks.
+
+Earlier development includes trackpad control, app-specific gestures, menu bar tray and in-memory clipboard history.
+
+Versions listed here describe source changes, not necessarily published binary releases.
