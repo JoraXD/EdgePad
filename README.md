@@ -7,7 +7,7 @@
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-  ![Version 1.12.12](https://img.shields.io/badge/version-1.12.12-blue)
+  ![Version 1.12.13](https://img.shields.io/badge/version-1.12.13-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
@@ -39,7 +39,17 @@ Hold **⌘** before touching the trackpad.
 
 Configure behavior per application, change sensitivity, add shortcuts and enable haptic feedback in settings.
 
-## Install from source
+## Install EdgePad
+
+[**Download EdgePad.dmg from Releases**](https://github.com/JoraXD/EdgePad/releases)
+
+1. Download the DMG asset, open it and drag EdgePad into Applications.
+2. Launch EdgePad and grant the permissions for the features you enable.
+3. For optional face recognition, open **Вход по лицу → Лицо** and download the models after reading their terms.
+
+Apple silicon, macOS 14+ (face recognition requires macOS 15+). No Terminal, Xcode or separate RecognizeMe installation needed. Preview DMGs are not notarized by Apple; macOS may reject them. A signed/notarized stable DMG requires a Developer ID distribution identity.
+
+## Build from source (developers only)
 
 **Requirements:** Apple silicon Mac, macOS 14+ for the core utility (macOS 15+ for face recognition and model tests), Xcode or Command Line Tools with the macOS 26+ SDK. The menu bar tray additionally requires macOS 27 and a supported system service. The app interface is currently in Russian.
 

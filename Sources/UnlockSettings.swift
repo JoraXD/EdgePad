@@ -233,6 +233,7 @@ final class FaceUnlock: NSObject, ObservableObject {
 }
 
 struct FaceUnlockView: View {
+    @ObservedObject private var assets = ModelInstaller.shared
     @ObservedObject var model: BlinkSession
     @ObservedObject private var unlock = FaceUnlock.shared
     @ObservedObject private var controller = Controller.shared
@@ -288,6 +289,8 @@ struct FaceUnlockView: View {
                 if unlock.enabled || unlock.cleanup {
                     Button(unlock.enabled ? "Выключить и удалить пароль" : "Удалить сохранённый пароль",
                            role: .destructive) { unlock.disable() }
+                } else if !assets.ready {
+                    ModelInstallView()
                 } else if !model.hasProfile || model.legacyProfile {
                     Text("Во вкладке «Лицо» создай профиль RecognizeMe или обнови старый профиль.")
                 } else if !controller.access || controller.cameraStatus != .authorized {
@@ -322,7 +325,7 @@ struct FaceUnlockView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Показать журнал") { unlock.openJournal() }
                         if !unlock.enabled && !unlock.cleanup && !unlock.testing && !unlock.busy
-                            && model.hasProfile && !model.legacyProfile && controller.access
+                            && assets.ready && model.hasProfile && !model.legacyProfile && controller.access
                             && controller.cameraStatus == .authorized {
                             Button("Проверить без пароля") {
                                 entry.text = ""

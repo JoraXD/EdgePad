@@ -7,7 +7,7 @@
 
   [English](README.md) · [Руководство](docs/guide.ru.md) · [История версий](CHANGELOG.md)
 
-  ![Версия 1.12.12](https://img.shields.io/badge/version-1.12.12-blue)
+  ![Версия 1.12.13](https://img.shields.io/badge/version-1.12.13-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
@@ -39,7 +39,17 @@ EdgePad — нативная утилита для macOS, которая пре�
 
 В настройках можно изменить чувствительность, назначить собственные жесты, включить тактильный отклик и задать исключения для приложений.
 
-## Установка из исходников
+## Установка
+
+[**Скачать EdgePad.dmg из Releases**](https://github.com/JoraXD/EdgePad/releases)
+
+1. Скачай DMG, открой его и перетащи EdgePad в «Программы».
+2. Запусти EdgePad и выдай разрешения для нужных функций.
+3. Для входа по лицу открой **Вход по лицу → Лицо** и скачай модели после ознакомления с их условиями.
+
+Apple Silicon, macOS 14+ (для распознавания лица — macOS 15+). Терминал, Xcode и отдельный RecognizeMe не нужны. Предварительные DMG не нотариально заверены Apple: macOS может заблокировать запуск. Для стабильного заверенного DMG необходим сертификат Developer ID.
+
+## Сборка из исходников (для разработчиков)
 
 **Требования:** Mac на Apple Silicon, macOS 14+ для основных функций (macOS 15+ для распознавания лица и тестов моделей), Xcode или Command Line Tools с macOS SDK 26+. Для трея дополнительно нужны macOS 27 и поддерживаемая системная служба.
 

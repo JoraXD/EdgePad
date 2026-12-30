@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.13
+
+- Added drag-and-drop DMG packaging and automated GitHub preview builds.
+- Download optional, separately licensed recognition models from inside EdgePad, verifying the pinned upstream package and individual files before use.
+- Public DMGs omit model weights. Preview builds are not Apple-notarized and do not install signed updates.
+
 ## 1.12.12
 
 - Added GitHub stable-release checking in System settings, including automatic checks and release notes.

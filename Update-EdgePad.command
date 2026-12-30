@@ -35,7 +35,7 @@ fi
 export EDGEPAD_SIGN_IDENTITY="$identity"
 if [[ ! -e .signing-identity ]]; then printf '%s\n' "$identity" > .signing-identity; fi
 echo "При первом переходе на сертификат macOS может повторно запросить разрешения и доступ к ранее созданным элементам Связки ключей."
-echo "Проверяю проект и собираю EdgePad 1.12.12…"
+echo "Проверяю проект и собираю EdgePad 1.12.13…"
 bash test.sh
 out="$(mktemp -d /tmp/EdgePad-update.XXXXXXXX)"
 bash build.sh "$out"
@@ -50,7 +50,7 @@ manual() {
 [[ -d "$dest" && ! -L "$dest" && -w /Applications ]] || manual
 bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist")"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$dest/Contents/Info.plist")"
-if [[ "$bundle" != ru.justsurp.EdgePad || ( "$version" != 1.12.8 && "$version" != 1.12.9 && "$version" != 1.12.10 && "$version" != 1.12.11 ) ]]; then
+if [[ "$bundle" != ru.justsurp.EdgePad || ( "$version" != 1.12.8 && "$version" != 1.12.9 && "$version" != 1.12.10 && "$version" != 1.12.11 && "$version" != 1.12.12 ) ]]; then
     echo "В «Программах» другая версия. Автоматическая замена пропущена."
     open -R "$app"
     exit 0

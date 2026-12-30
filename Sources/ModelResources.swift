@@ -83,6 +83,52 @@ enum ModelResources {
         }
     }
 
+    static let packageURL = URL(string: "https://github.com/RyoShiori/RecognizeMe/releases/download/v1.9.0/RecognizeMe-1.9.0-arm64.pkg")!
+    private static let packageHash = "819df9101ea1de6b9a2564b801117fd0267f1fafc414f138c4d20402613339a7"
+
+    /// Extract only data from the pinned upstream package; never execute its installer.
+    static func installPackage(_ package: URL) throws {
+        guard let destination = externalDirectory, let manifest = entries() else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        guard try checksum(package) == packageHash else {
+            throw NSError(domain: "EdgePad.Models", code: 1, userInfo: [NSLocalizedDescriptionKey: "Контрольная сумма пакета не совпала."])
+        }
+        let parent = destination.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".models-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        let unpacked = staging.appendingPathComponent("unpacked")
+        let models = staging.appendingPathComponent("models")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/pkgutil")
+        process.arguments = ["--expand-full", package.path, unpacked.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
+        let base = unpacked.appendingPathComponent("RecognizeMeApp.pkg/Payload/RecognizeMe.app/Contents/Resources")
+        try fm.createDirectory(at: models, withIntermediateDirectories: false)
+        for (_, path) in manifest {
+            let fromModels = path.hasPrefix("FacePrintArcFace.mlmodelc/") || path == "calibration_lut.json"
+            let source = (fromModels ? base.appendingPathComponent("Models") : base).appendingPathComponent(path)
+            let target = models.appendingPathComponent(path)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: source, to: target)
+        }
+        guard verify(models, entries: manifest) else { throw CocoaError(.fileReadCorruptFile) }
+        try lock.withLock {
+            if verify(destination, entries: manifest) { checkedExternal = destination; return }
+            guard !fm.fileExists(atPath: destination.path) else {
+                throw NSError(domain: "EdgePad.Models", code: 2, userInfo: [NSLocalizedDescriptionKey: "Папка моделей уже существует, но не прошла проверку. Обратись в поддержку."])
+            }
+            try fm.moveItem(at: models, to: destination)
+            checkedExternal = destination
+        }
+    }
+
     /// Called off the main thread before enabling Sparkle. Copy only pinned
     /// data, not the installer, application, or any of the user's profile.
     static func preserveBeforeUpdates() -> Bool {

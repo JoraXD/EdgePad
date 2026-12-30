@@ -4,6 +4,7 @@ import SwiftUI
 struct AccessOptions: View {
     @ObservedObject var model: BlinkSession
     @ObservedObject private var controller = Controller.shared
+    @ObservedObject private var assets = ModelInstaller.shared
 
     enum Page: String, CaseIterable {
         case face = "Лицо"
@@ -79,7 +80,16 @@ struct AccessOptions: View {
                 Text("Камера отключится при выходе из окна EdgePad.").font(.callout).foregroundStyle(.secondary)
             } else {
                 switch nav.page {
-                case .face: profile
+                case .face:
+                    if !assets.ready {
+                        Spacer()
+                        ModelInstallView()
+                        if model.hasProfile {
+                            Button("Удалить профиль", role: .destructive) { nav.ask = .profile }
+                                .buttonStyle(.link)
+                        }
+                        Spacer()
+                    } else { profile }
                 case .unlock: FaceUnlockView(model: model)
                 }
             }

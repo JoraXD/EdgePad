@@ -7,8 +7,8 @@
 <key>CFBundleIdentifier</key><string>ru.justsurp.EdgePad</string>
 <key>CFBundleDevelopmentRegion</key><string>ru</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>26</string>
-<key>CFBundleShortVersionString</key><string>1.12.12</string>
+<key>CFBundleVersion</key><string>27</string>
+<key>CFBundleShortVersionString</key><string>1.12.13</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>EdgePad перематывает выбранный плеер, когда ты проводишь пальцем вдоль нижнего края трекпада с зажатой ⌘.</string>

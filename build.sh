@@ -55,7 +55,7 @@ if [[ "$release" == 1 ]]; then
     }
     sign_flags=(--force --sign "$identity" --options runtime --timestamp)
 fi
-if [[ -n "$sparkle_dir" || "$release" == 1 ]]; then
+if [[ -n "$sparkle_dir" ]]; then
     [[ "$identity" != "-" && -n "$sparkle_dir" && -n "$update_key" ]] || {
         echo "Signed updates require a certificate, official Sparkle SDK and EdDSA public key." >&2; exit 1;
     }
@@ -91,7 +91,7 @@ if [[ -n "$sparkle_dir" || "$release" == 1 ]]; then
     swift_flags=(-F "$sparkle_dir" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
     sparkle_enabled=1
 fi
-if [[ "$release" != 1 ]]; then
+if [[ "$release" != 1 && "${EDGEPAD_MODEL_FREE:-0}" != 1 ]]; then
     bash Tools/prepare-models.sh
     ditto --noextattr --norsrc build/RecognizeMe "$app/Contents/Resources/RecognizeMe"
 fi

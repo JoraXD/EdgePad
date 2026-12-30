@@ -29,5 +29,15 @@ archive="$out/assets/EdgePad-$version.zip"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
 "$sdk/bin/generate_appcast" --account "ru.justsurp.EdgePad.updates" --download-url-prefix "https://github.com/JoraXD/EdgePad/releases/download/v$version/" --maximum-deltas 0 -o "$out/assets/appcast.xml" "$out/assets"
 [[ -s "$out/assets/appcast.xml" ]] || { echo "Appcast generation failed." >&2; exit 1; }
+# The DMG is the user-facing installer; the zip is for Sparkle only.
+dmg="$out/assets/EdgePad.dmg"
+bash Tools/create-dmg.sh "$app" "$dmg"
+identity="${EDGEPAD_SIGN_IDENTITY:-}"
+if [[ -z "$identity" && -f .signing-identity ]]; then identity="$(tr -d '[:space:]' < .signing-identity)"; fi
+codesign --sign "$identity" --timestamp "$dmg"
+xcrun notarytool submit "$dmg" --keychain-profile "$EDGEPAD_NOTARY_PROFILE" --wait
+xcrun stapler staple "$dmg"
+xcrun stapler validate "$dmg"
+(cd "$out/assets" && shasum -a 256 EdgePad.dmg > EdgePad.dmg.sha256)
 echo "Prepared (not published): $out/assets"
-echo "Upload the zip and unchanged signed appcast.xml together to the GitHub release v$version."
+echo "Upload the DMG, checksum, zip and unchanged signed appcast.xml together to the GitHub release v$version."

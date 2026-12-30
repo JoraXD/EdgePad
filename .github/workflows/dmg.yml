@@ -1,0 +1,48 @@
+name: Build macOS DMG
+on:
+  push:
+    branches: [master]
+    paths:
+      - Info.plist
+      - .github/workflows/dmg.yml
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: edgepad-dmg
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build model-free Apple silicon app
+        run: |
+          test "$(uname -m)" = arm64
+          EDGEPAD_SIGN_IDENTITY=- EDGEPAD_MODEL_FREE=1 bash build.sh
+          bash Tools/create-dmg.sh build/EdgePad.app "$PWD/build/EdgePad.dmg"
+          cd build
+          shasum -a 256 EdgePad.dmg > EdgePad.dmg.sha256
+      - name: Publish explicitly non-notarized preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version-preview"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Preview already published; refusing to replace immutable assets."
+            exit 0
+          fi
+          gh release create "$tag" build/EdgePad.dmg build/EdgePad.dmg.sha256 \
+            --target "$GITHUB_SHA" --prerelease --title "EdgePad $version — DMG preview" \
+            --notes "Apple silicon, macOS 14+. Open the DMG and drag EdgePad to Applications. Face recognition models are downloaded separately inside EdgePad after accepting their terms. Preview: ad-hoc signed, not notarized by Apple; Gatekeeper may reject it. No signed automatic update channel. Source: this release tag."
