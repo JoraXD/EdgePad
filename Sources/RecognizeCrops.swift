@@ -216,8 +216,8 @@ enum AntiSpoofCropExtractor {
     }
     static func rec601LumaScalar(rgbx: [UInt8], side: Int, bytesPerRow: Int) -> [UInt8] {
         var gray = [UInt8](repeating: 0, count: side * side)
-        rgbx.withUnsafeBufferPointer { src in
-            gray.withUnsafeMutableBufferPointer { dst in
+        rgbx.withUnsafeBufferPointer { (src: UnsafeBufferPointer<UInt8>) -> Void in
+            gray.withUnsafeMutableBufferPointer { (dst: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
                 guard let s = src.baseAddress, let d = dst.baseAddress else { return }
                 for y in 0..<side {
                     let rowStart = y * bytesPerRow
@@ -227,7 +227,12 @@ enum AntiSpoofCropExtractor {
                         let r = Int(s[srcIdx])
                         let g = Int(s[srcIdx + 1])
                         let b = Int(s[srcIdx + 2])
-                        d[dstRowStart + x] = UInt8((9798 * r + 19235 * g + 3735 * b + 16384) >> 15)
+                        let red: Int = 9798 * r
+                        let green: Int = 19235 * g
+                        let blue: Int = 3735 * b
+                        let weighted: Int = red + green + blue + 16384
+                        let luma: UInt8 = UInt8(weighted >> 15)
+                        d[dstRowStart + x] = luma
                     }
                 }
             }
