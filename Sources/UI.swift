@@ -29,8 +29,8 @@ struct Pad: View {
         let active = model.active == zone
         let selected = model.page == 2 && model.selection == zone
         let on = layout.enabled(zone,model.selected) && (zone != .seek || model.profiles[model.selected].enabled || layout.isCustom(zone,true) || layout.isCustom(zone,false))
-        let color = on ? zone.tint : Color.white.opacity(0.55)
-        let name = on ? layout.name(zone,model.selected) : "Выкл."
+        let color = on ? zone.tint : Color.white.opacity(0.60)
+        let name = on ? layout.name(zone,model.selected) : zone.rawValue
         return Button {
             model.selection = zone
             model.page = 2
@@ -58,7 +58,7 @@ struct Pad: View {
                     }
                 }
             }.foregroundStyle(color).frame(width:max(1,w-5),height:max(1,h-5)).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(zone.position + " · " + name).help("Настроить · " + zone.position)
+        }.buttonStyle(.plain).accessibilityLabel(zone.position + " · " + name + (on ? "" : " · выключено")).help("Настроить · " + zone.position)
     }
     var body: some View {
         GeometryReader { geo in
@@ -120,7 +120,7 @@ struct SettingsView: View {
         switch m.page {
         case 6: return "Обработка на этом Mac"
         case 5: return "История очищается при блокировке"
-        case 4: return "Правый клик по стрелке открывает настройки"
+        case 4: return "Открыть настройки можно из Dock или сочетанием ⌘,"
         case 3: return "EdgePad \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")"
         default: return "Профили переключаются автоматически"
         }
@@ -223,44 +223,63 @@ struct SettingsView: View {
                 .fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading)
         }
     }
-    var body: some View {
-        VStack(spacing:10) {
-            HStack(spacing:9) {
-                Text("EdgePad").font(.system(size:22,weight:.semibold,design:.rounded))
-                Spacer()
-                Circle().fill(!m.running ? Color.orange : m.enabled ? Color.green : Color.secondary).frame(width:7,height:7)
-                Text(m.permission.pending ? "Запрос macOS" : !m.running ? "Нет подключения" : m.enabled ? "Жесты" : "Жесты на паузе").foregroundStyle(.secondary)
-                Toggle("Жесты",isOn:$m.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+    private let names = ["Отклик", "Перемотка", "Зоны жестов", "Система", "Строка меню", "Буфер обмена", "Вход по лицу"]
+    private let symbols = ["slider.horizontal.3", "forward.end", "rectangle.split.3x1", "gearshape", "menubar.rectangle", "doc.on.clipboard", "faceid"]
+    private let hints = [
+        "Настрой чувствительность и обратную связь для устройства.",
+        "Выбери, как нижний край управляет видео или музыкой.",
+        "Выбери зону и назначь действия. Серым показаны отключённые зоны.",
+        "Автозапуск, обновления и исключения для приложений.",
+        "Выбери значки, которые будут собраны в меню EdgePad.",
+        "Удерживай ⌘V, чтобы открыть историю копирования.",
+        "Настрой профиль лица и разблокировку Mac."
+    ]
+
+    private func section(_ title:String, _ pages:[Int]) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .padding(.leading,11).padding(.bottom,3)
+            ForEach(pages,id: \.self) { i in
+                Button {
+                    if m.page != i { m.page = i }
+                } label: {
+                    HStack(spacing:10) {
+                        Image(systemName:symbols[i]).frame(width:18).foregroundStyle(Color.accentColor)
+                        Text(names[i]).fontWeight(m.page == i ? .semibold : .regular)
+                        Spacer()
+                    }.padding(.horizontal,10).frame(height:34).contentShape(Rectangle())
+                        .background(Color.accentColor.opacity(m.page == i ? 0.15 : 0),in:RoundedRectangle(cornerRadius:9))
+                }.buttonStyle(.plain).accessibilityAddTraits(m.page == i ? .isSelected : [])
             }
-            HStack(spacing:10) {
-                Picker("Раздел",selection:Binding(get:{ m.page >= 3 ? m.page : -1 },set:{ m.page = $0 == -1 ? 0 : $0 })) {
-                    Text("Жесты").tag(-1)
-                    Text("Трей").tag(4)
-                    Text("Буфер").tag(5)
-                    Text("Вход").tag(6)
-                    Text("Система").tag(3)
-                }.labelsHidden().pickerStyle(.segmented).controlSize(.small)
-            }.frame(width:402)
-            if m.page == 3 {
-                AppOptions(m:m).padding(14).frame(maxWidth:.infinity,minHeight:518,alignment:.topLeading).edgeGlass()
-            } else if m.page == 6 {
-                AccessOptions(model:BlinkSession.shared).padding(14).edgeGlass()
-            } else if m.page == 5 {
-                ClipboardOptions(model:Clipboard.shared).padding(14).edgeGlass()
-            } else if m.page == 4 {
-                TraySettings(tray:Tray.shared).padding(14).edgeGlass()
-            } else {
-                Picker("Настройки",selection:$m.page) {
-                    Text("Отклик").tag(0)
-                    Text("Перемотка").tag(1)
-                    Text("Зоны").tag(2)
-                }.labelsHidden().pickerStyle(.segmented).controlSize(.small)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment:.leading,spacing:22) {
+            HStack(spacing:8) {
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:36,height:36)
+                Text("EdgePad").font(.system(size:20,weight:.semibold,design:.rounded))
+            }.padding(.leading,4)
+            section("Управление",[2,0,1])
+            section("Возможности",[4,5,6])
+            section("Приложение",[3])
+            Spacer(minLength:0)
+            Divider()
+            Toggle("Жесты",isOn:$m.enabled).toggleStyle(.switch).controlSize(.small)
+                .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,10)
+                .help("Включить или приостановить жесты на всех устройствах")
+        }.padding(.horizontal,12).padding(.top,40).padding(.bottom,20)
+            .frame(width:196).background(.regularMaterial)
+    }
+
+    private var device: some View {
+        VStack(spacing:15) {
                 HStack {
                     Picker("Профиль",selection:$m.selected) {
                         ForEach(Profile.allCases,id:\.self) { group in
                             Label(group.title,systemImage:group.icon).tag(group)
                         }
-                    }.frame(width:235)
+                    }.frame(maxWidth:235)
                     Spacer()
                     HStack(spacing:6) {
                         Button(m.recordingHold ? "Отмена" : "\(m.hold.label)  +  жест") {
@@ -285,21 +304,80 @@ struct SettingsView: View {
                 }
                 Pad(model:m)
                 HStack {
-                    Text(m.recordingHold ? (m.message ?? "Зажми модификаторы и отпусти. Esc отменяет.") : m.testing ? (m.message ?? m.levels) : "Нажми на зону, чтобы изменить её")
+                    Text(m.recordingHold ? (m.message ?? "Зажми модификаторы и отпусти. Esc отменяет.") : m.testing ? (m.message ?? m.levels) : "Удерживай \(m.hold.label) и проведи пальцем")
                         .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }
                         .disabled((!m.enabled || !m.connected(m.selectedSurface) || (m.selectedSurface == .magicMouse && !m.mouseEnabled)) && !m.testing).controlSize(.small)
                 }
-                Group {
-                    switch m.page {
-                    case 0: basic
-                    case 1: profiles
-                    case 2: ZoneEditor(m:m)
-                    default: EmptyView()
-                    }
-                }.frame(maxWidth:.infinity,minHeight:202,alignment:.topLeading).padding(14).edgeGlass()
+        }.frame(width:402)
+    }
+
+    private var inspector: some View {
+        VStack(alignment:.leading,spacing:18) {
+            switch m.page {
+            case 0:
+                Text("Отклик устройства").font(.headline)
+                basic
+            case 1: profiles
+            default:
+                ZoneEditor(m:m)
+                if m.selection == .seek {
+                    Button("Настроить перемотку…") { m.page = 1 }
+                }
             }
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
+            .background(Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:18))
+            .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(.primary.opacity(0.08)))
+    }
+
+    @ViewBuilder private func content(wide:Bool) -> some View {
+        switch m.page {
+        case 3: AppOptions(m:m).padding(20).edgeGlass()
+        case 4: TraySettings(tray:Tray.shared).padding(18).edgeGlass()
+        case 5: ClipboardOptions(model:Clipboard.shared).padding(18).edgeGlass()
+        case 6: AccessOptions(model:BlinkSession.shared).padding(18).edgeGlass()
+        default:
+            if wide {
+                HStack(alignment:.top,spacing:24) {
+                    device
+                    inspector.frame(minWidth:380)
+                }
+            } else {
+                VStack(spacing:22) { device; inspector }
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing:0) {
+            sidebar
+            Divider()
+            VStack(alignment:.leading,spacing:0) {
+                VStack(alignment:.leading,spacing:6) {
+                    Text(names[m.page]).font(.system(size:26,weight:.bold))
+                    Text(hints[m.page]).foregroundStyle(.secondary)
+                }.padding(.horizontal,24).padding(.top,40).padding(.bottom,18)
+                GeometryReader { area in
+                    ScrollView {
+                    VStack(alignment:.leading,spacing:18) {
+                        permissionNotice
+                        content(wide:area.size.width >= 854).frame(maxWidth:m.page < 3 ? 920 : 650)
+                    }.frame(maxWidth:.infinity).padding(.horizontal,24).padding(.vertical,10)
+                    }.id(m.page)
+                }
+                Divider()
+                HStack {
+                    Image(systemName:m.testing ? "hand.draw" : "info.circle")
+                    Text(m.testing ? "Проверка без выполнения действий · " + m.selected.title : footer)
+                    Spacer()
+                    if !m.enabled { Text("Жесты на паузе") }
+                }.font(.callout).foregroundStyle(.secondary).padding(.horizontal,24).frame(height:40)
+            }.background(Color(nsColor:.windowBackgroundColor))
+        }.ignoresSafeArea()
+    }
+
+    @ViewBuilder private var permissionNotice: some View {
             if m.permission.external {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -325,14 +403,6 @@ struct SettingsView: View {
                     }.controlSize(.small).disabled(m.permission.pending)
                 }.padding(11).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
             }
-            Divider()
-            HStack {
-                Text(footer)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Выйти") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
-            }.font(.callout)
-        }.padding(.horizontal,24).padding(.vertical,15).frame(width:450).background(.ultraThinMaterial)
     }
 }
 

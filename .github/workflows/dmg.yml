@@ -4,6 +4,7 @@ on:
     branches: [master]
     paths:
       - Info.plist
+      - CHANGELOG.md
       - Sources/**
       - Tools/**
       - build.sh
@@ -29,6 +30,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Prepare release notes
+        id: notes
+        run: |
+          set -euo pipefail
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          bash Tools/release-notes.sh "$version" preview > "$RUNNER_TEMP/notes.md"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build model-free Apple silicon app
         run: |
           test "$(uname -m)" = arm64
@@ -43,8 +52,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${{ steps.notes.outputs.version }}"
           tag="v$version-preview"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Preview already published; refusing to replace immutable assets."
@@ -52,4 +60,4 @@ jobs:
           fi
           gh release create "$tag" build/EdgePad.dmg build/EdgePad.dmg.sha256 \
             --target "$GITHUB_SHA" --prerelease --title "EdgePad $version — DMG preview" \
-            --notes "Apple silicon, macOS 14+. Open the DMG and drag EdgePad to Applications. Face recognition models are downloaded separately inside EdgePad after accepting their terms. Preview: ad-hoc signed, not notarized by Apple; Gatekeeper may reject it. No signed automatic update channel. Source: this release tag."
+            --notes-file "$RUNNER_TEMP/notes.md"

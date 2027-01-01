@@ -1,5 +1,13 @@
 # Updates and releases
 
+## Release notes
+
+Add one `## X.Y.Z` section with a bullet list to `CHANGELOG.md` matching `CFBundleShortVersionString` in `Info.plist`. Run `bash Tools/release-notes.sh X.Y.Z preview` to check the description. Missing, empty or duplicate entries stop release preparation.
+
+GitHub Actions attaches the matching notes and installation instructions to new previews. Existing releases stay unchanged. For stable releases, copy the contents of `build/release-X.Y.Z/RELEASE_NOTES.md` into the release description after reviewing the assets.
+
+## Update checks
+
 The System tab checks the latest **stable** GitHub release at `JoraXD/EdgePad` on startup and every six hours when enabled. The check reads public release metadata, not arbitrary scripts or update packages. No passwords, clipboard content or biometric data are sent to GitHub. Drafts, pre-releases and older versions are not offered.
 
 An ordinary local build can open the release page, but cannot install a release unless the trusted Sparkle channel is configured. This is intentional: EdgePad has broad operating-system permissions and optional local password access.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0
+
+- Open EdgePad from the Dock or switch to it with ⌘Tab. Press ⌘, while EdgePad is active to reopen settings. Closing the window keeps gestures running.
+- Find gesture zones, sensitivity, playback, menu bar icons, clipboard history, face sign-in and system settings in the sidebar.
+- Select a zone on the trackpad or Magic Mouse diagram to edit its size and actions. Disabled zones appear in gray. The editor moves below the diagram in narrow windows.
+- Fixed model file validation when macOS resolves the same folder through different paths.
+
 ## 1.13.1
 
 - Brightness follows the display under the pointer, including external monitors.

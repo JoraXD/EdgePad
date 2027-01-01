@@ -48,7 +48,7 @@ final class Controller: ObservableObject {
     @Published var recording: Bool?
     @Published var recordingHold = false
     var recordToken: Any?
-    @Published var page = 0 {
+    @Published var page = 2 {
         didSet {
             stopRecording()
             if page >= 3 && testing { testing = false }
@@ -59,7 +59,7 @@ final class Controller: ObservableObject {
             }
         }
     }
-    @Published var selection = Zone.zoom { didSet { stopRecording() } }
+    @Published var selection = Zone.sound { didSet { stopRecording() } }
     @Published var selected = Profile.general { didSet { stopRecording(); cancel(); message = nil } }
     private var targetApp: NSRunningApplication?
     private var current = Profile.general

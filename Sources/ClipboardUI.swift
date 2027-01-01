@@ -150,6 +150,6 @@ struct ClipboardOptions: View {
                 Spacer()
                 Button("Открыть историю") { model.show(copyOnly:true) }.disabled(!model.enabled)
             }
-        }.padding(4).frame(height:490)
+        }.padding(4).frame(minHeight:440)
     }
 }

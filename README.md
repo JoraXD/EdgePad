@@ -7,14 +7,20 @@
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-  ![Version 1.13.1](https://img.shields.io/badge/version-1.13.1-blue)
+  ![Version 1.14.0](https://img.shields.io/badge/version-1.14.0-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
 
 </div>
 
-EdgePad is a native macOS menu bar utility. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+EdgePad is a native macOS app. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+
+### What’s new in 1.14.0
+
+Open EdgePad from the Dock or switch to it with ⌘Tab. With EdgePad active, press **⌘,** to open settings. Closing the window keeps gestures running.
+
+Choose **Зоны жестов** (Gesture zones) in the sidebar. Select a region on the trackpad or Magic Mouse diagram to adjust its size and actions. The editor appears beside the diagram or below it in narrow windows.
 
 ## What you can do
 
@@ -28,7 +34,7 @@ EdgePad is a native macOS menu bar utility. Hold **⌘** (or a custom modifier c
 
 ### Default gestures
 
-Hold **⌘** before touching the trackpad or Magic Mouse with one finger. Change that combination in Gestures settings if you want another modifier set.
+Hold **⌘** before touching the trackpad or Magic Mouse with one finger. Change that combination under **Зоны жестов** if you want another modifier set.
 
 | Edge | Gesture | Action |
 | --- | --- | --- |
@@ -39,7 +45,7 @@ Hold **⌘** before touching the trackpad or Magic Mouse with one finger. Change
 
 Configure behavior per application, change sensitivity, add shortcuts, pick the gesture hold combination and enable trackpad haptic feedback in settings.
 
-**Magic Mouse (experimental):** open Gestures → Magic Mouse to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected. The mouse has no haptic feedback. Hold the gesture combination and swipe an edge; if a finger was already resting on the mouse, the gesture starts after movement without requiring a lift. During a captured hold gesture on either surface, EdgePad holds the cursor in place and suppresses scrolling. Mouse movement and scrolling resume on release, cancellation, or a short contact-frame timeout. An intentional click cancels the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
+**Magic Mouse (experimental):** open **Зоны жестов → Magic Mouse** to edit independent zone assignments, size and sensitivity, or turn off mouse gestures. Both devices can stay connected. The mouse has no haptic feedback. Hold the gesture combination and swipe an edge; if a finger was already resting on the mouse, the gesture starts after movement without requiring a lift. During a captured hold gesture on either surface, EdgePad holds the cursor in place and suppresses scrolling. Mouse movement and scrolling resume on release, cancellation, or a short contact-frame timeout. An intentional click cancels the gesture. Device recognition uses private MultitouchSupport APIs; hardware and macOS compatibility require real-device testing.
 
 ## Install EdgePad
 

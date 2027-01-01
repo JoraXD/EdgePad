@@ -14,7 +14,9 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.p
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a stable release version." >&2; exit 1; }
 out="$root/build/release-$version"
 [[ ! -e "$out" ]] || { echo "Release directory already exists; move it before retrying." >&2; exit 1; }
+notes="$(bash Tools/release-notes.sh "$version" stable)"
 mkdir -p "$out/assets"
+printf '%s\n' "$notes" > "$out/RELEASE_NOTES.md"
 EDGEPAD_SPARKLE_DIR="$sdk" EDGEPAD_RELEASE=1 bash build.sh "$out"
 app="$out/EdgePad.app"
 if find "$app" -type d \( -name '*.mlmodelc' -o -name '*.mlpackage' \) | grep -q .; then
@@ -41,3 +43,4 @@ xcrun stapler validate "$dmg"
 (cd "$out/assets" && shasum -a 256 EdgePad.dmg > EdgePad.dmg.sha256)
 echo "Prepared (not published): $out/assets"
 echo "Upload the DMG, checksum, zip and unchanged signed appcast.xml together to the GitHub release v$version."
+echo "Use $out/RELEASE_NOTES.md as the release description."

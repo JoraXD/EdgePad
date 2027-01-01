@@ -83,7 +83,7 @@ struct TraySettings: View {
                 }.foregroundStyle(.secondary).frame(maxWidth:.infinity)
                 Spacer()
             }
-        }.padding(4).frame(height:490)
+        }.padding(4).frame(height:460)
     }
 }
 

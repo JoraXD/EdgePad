@@ -18,7 +18,13 @@ struct ZoneEditor: View {
         let custom = layout.isCustom(z,positive)
         let label:String
         switch action {
-        case .standard: label = z.rawValue
+        case .standard:
+            switch z {
+            case .sound: label = positive ? "Громче" : "Тише"
+            case .light: label = positive ? "Ярче" : "Темнее"
+            case .seek: label = positive ? "Вперёд" : "Назад"
+            default: label = z.rawValue
+            }
         case .off: label = "Выкл."
         case .keys(let chord): label = custom ? chord.label : z.rawValue + "  " + chord.label
         }
@@ -36,7 +42,7 @@ struct ZoneEditor: View {
         }
     }
     var body: some View {
-        VStack(alignment:.leading,spacing:10) {
+        VStack(alignment:.leading,spacing:16) {
             HStack {
                 Label(z.position,systemImage:z.symbol).font(.headline)
                 Spacer()
@@ -54,11 +60,13 @@ struct ZoneEditor: View {
                        in:z.middle ? 0.18...0.64 : 0.10...0.30,step:0.01)
                 Text("\(Int((fraction*100).rounded()))%").monospacedDigit().frame(width:40)
             }
+            Divider()
             line(true)
             line(false)
+            Divider()
             Text(m.recordingHold ? "Зажми модификаторы для жестов и отпусти. Esc отменяет запись." :
                 m.recording != nil ? "Нажми сочетание в этом окне. Esc отменяет запись." :
-                "Выбери зону на схеме. Удерживай \(m.hold.label) и проведи пальцем по стрелке. Своё сочетание срабатывает один раз за жест.")
+                "«Записать» назначает сочетание клавиш. В меню «…» можно отключить направление или вернуть исходное действие.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

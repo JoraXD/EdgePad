@@ -57,9 +57,10 @@ enum ModelResources {
             guard let metadata = try? file.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]),
                   metadata.isSymbolicLink != true else { return false }
             if metadata.isDirectory == true { continue }
-            let prefix = directory.path + "/"
-            guard file.path.hasPrefix(prefix), metadata.isRegularFile == true else { return false }
-            let path = String(file.path.dropFirst(prefix.count))
+            let prefix = directory.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+            let canonicalPath = file.resolvingSymlinksInPath().standardizedFileURL.path
+            guard canonicalPath.hasPrefix(prefix), metadata.isRegularFile == true else { return false }
+            let path = String(canonicalPath.dropFirst(prefix.count))
             guard expected.contains(path) else { return false }
             found.insert(path)
         }
