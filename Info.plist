@@ -7,9 +7,9 @@
 <key>CFBundleIdentifier</key><string>ru.justsurp.EdgePad</string>
 <key>CFBundleDevelopmentRegion</key><string>ru</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>32</string>
+<key>CFBundleVersion</key><string>33</string>
 <key>LSUIElement</key><true/>
-<key>CFBundleShortVersionString</key><string>1.14.0</string>
+<key>CFBundleShortVersionString</key><string>1.14.1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSAppleEventsUsageDescription</key><string>EdgePad перематывает выбранный плеер, когда ты проводишь пальцем вдоль нижнего края трекпада или Magic Mouse с зажатым сочетанием жестов.</string>
 <key>NSInputMonitoringUsageDescription</key><string>EdgePad распознаёт жесты на трекпаде и Magic Mouse при удержании выбранного сочетания.</string>

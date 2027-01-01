@@ -7,7 +7,7 @@
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-  ![Version 1.14.0](https://img.shields.io/badge/version-1.14.0-blue)
+  ![Version 1.14.1](https://img.shields.io/badge/version-1.14.1-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
@@ -16,7 +16,11 @@
 
 EdgePad is a native macOS app. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
 
-### What’s new in 1.14.0
+### What’s new in 1.14.1
+
+Face sign-in now waits for the Mac and display to wake. If the liveness score is low, EdgePad checks four fresh frames once more. The local log explains why a check failed.
+
+### Getting started
 
 Open settings from Spotlight or Applications, or right-click the EdgePad menu bar icon. EdgePad stays out of the Dock and ⌘Tab. Closing the window keeps gestures running.
 

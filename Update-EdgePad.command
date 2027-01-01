@@ -51,7 +51,7 @@ manual() {
 [[ -d "$dest" && ! -L "$dest" && -w /Applications ]] || manual
 bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist")"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$dest/Contents/Info.plist")"
-if [[ "$bundle" != ru.justsurp.EdgePad || ( "$version" != 1.12.8 && "$version" != 1.12.9 && "$version" != 1.12.10 && "$version" != 1.12.11 && "$version" != 1.12.12 && "$version" != 1.12.13 && "$version" != 1.13.0 && "$version" != 1.13.1 && "$version" != "$new_version" ) ]]; then
+if [[ "$bundle" != ru.justsurp.EdgePad || ( "$version" != 1.12.8 && "$version" != 1.12.9 && "$version" != 1.12.10 && "$version" != 1.12.11 && "$version" != 1.12.12 && "$version" != 1.12.13 && "$version" != 1.13.0 && "$version" != 1.13.1 && "$version" != 1.14.0 && "$version" != "$new_version" ) ]]; then
     echo "В «Программах» другая версия. Автоматическая замена пропущена."
     open -R "$app"
     exit 0
