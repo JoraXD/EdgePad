@@ -11,6 +11,16 @@ import CoreGraphics
             precondition(idle == 400)
             precondition(idle + 50 <= 600)
         }
+        for first in [UnlockSleepState.Source.system, .display] {
+            var state = UnlockSleepState()
+            state.sleep(.system)
+            state.sleep(.display)
+            state.wake(first)
+            state.wake(first)
+            precondition(state.paused)
+            state.wake(first == .system ? .display : .system)
+            precondition(!state.paused)
+        }
         var count = 0
         func check(_ condition: Bool, _ why: String) {
             precondition(condition, why)
@@ -64,6 +74,8 @@ import CoreGraphics
         history.observe(.locked(uiConfirmed: false), at: 12)
         check(history.anchor == 10.1 && !history.quiet(snapshot(12.1, key: 0.05)), "wake does not reset lock history")
         check(history.quiet(snapshot(12.2)), "quiet display wake retains same lock boundary")
+        check(history.inputSource(snapshot(12.2, key: 0.1)) == "keyboard", "key source")
+        check(history.inputSource(snapshot(12.2, click: 0.1)) == "click", "click source")
         history.consume()
         check(!history.quiet(snapshot(12.3)), "no second compatibility submission")
         history.observe(.unlocked, at: 20)

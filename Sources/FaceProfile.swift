@@ -97,6 +97,17 @@ struct FaceSequence {
     }
 
     private(set) var reacquired = false
+    private(set) var retriedLiveness = false
+
+    // Keep the mismatch and tracking budgets, original scan deadline and
+    // sampling interval. A retry never reuses any of the four observations.
+    mutating func retryLiveness() -> Bool {
+        guard lockAttempt, phase == .complete, !retriedLiveness, rejection == nil else { return false }
+        retriedLiveness = true
+        samples.removeAll()
+        phase = .start
+        return true
+    }
 
     // A short detector dropout may restart acquisition once. Keep the
     // original mismatch budget and never reuse partial identity evidence.

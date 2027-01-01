@@ -30,7 +30,8 @@ final class UnlockMonitor: @unchecked Sendable {
     private var history = LockInputHistory()
     private var camera: EyeTracking?
     private var displayAssertion: IOPMAssertionID?
-    private var asleep = false
+    private var sleepState = UnlockSleepState()
+    private var asleep: Bool { sleepState.paused }
     private var settling: Double?
     private struct Matched {
         let profile: FaceProfile
@@ -70,7 +71,7 @@ final class UnlockMonitor: @unchecked Sendable {
             clock?.cancel()
             clock = nil
             reset()
-            asleep = false
+            sleepState = UnlockSleepState()
             settling = nil
             lastSession = ""
             history = LockInputHistory()
@@ -92,10 +93,19 @@ final class UnlockMonitor: @unchecked Sendable {
             timer.resume()
         }
     }
-    func sleep() {
+    func sleep(_ source: UnlockSleepState.Source) {
         invalidate()
         queue.async { [self] in
-            asleep = true
+            // The display can sleep between the lock transition and the next
+            // timer tick. Only a fresh console snapshot can establish a lock.
+            if !asleep, clock != nil {
+                let state = CurrentLock.snapshot()
+                if state.isLocked {
+                    history.observe(state, at: CACurrentMediaTime())
+                    log("monitor.lockBeforeSleep", history.status(input.readSnapshot()).rawValue)
+                }
+            }
+            sleepState.sleep(source)
             clock?.schedule(deadline: .distantFuture)
             history.suspend()
             if clock != nil {
@@ -107,9 +117,10 @@ final class UnlockMonitor: @unchecked Sendable {
             reset()
         }
     }
-    func wake() {
+    func wake(_ source: UnlockSleepState.Source) {
         queue.async { [self] in
-            asleep = false
+            sleepState.wake(source)
+            guard !asleep else { log("monitor.waitingForWake"); return }
             if clock != nil { log("monitor.wake"); transition() }
         }
     }
@@ -318,7 +329,10 @@ final class UnlockMonitor: @unchecked Sendable {
         }
         let probe = LoginWindowField.probeEmpty(compatibilityAllowed: compatibilityAllowed)
         guard let field = probe.field else {
-            let compatibilityStatus = UnlockSettings.compatibility ? history.status(input.readSnapshot()).rawValue : "disabled"
+            let reading = input.readSnapshot()
+            let status = history.status(reading)
+            let detail = status == .manualInput ? "." + history.inputSource(reading) : ""
+            let compatibilityStatus = UnlockSettings.compatibility ? status.rawValue + detail : "disabled"
             note(.verifying, "Ожидаю защищённое поле. \(probe.reason) [compatibility=\(compatibilityStatus)]")
             return
         }

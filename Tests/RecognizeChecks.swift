@@ -59,6 +59,20 @@ import CoreImage
             RecognizeObservation(identity: profile ?? id, points: moved ? b : a, live: score)
         }
         let good = frame(0.9), changed = frame(0.8, true)
+        precondition(RecognizeObservation.failure([good, good, changed, frame(0.52)], lock: true) == .individual)
+        precondition(RecognizeObservation.failure([good, good, changed, frame(0.53)], lock: true) == nil)
+        precondition(RecognizeObservation.failure([good, frame(0.1), frame(0.1), changed], lock: true) == .median)
+        precondition(RecognizeObservation.failure([good, good, good, good], lock: true) == .staticFrames)
+        var scan = FaceSequence(unlock: id)!
+        precondition(!scan.retryLiveness())
+        for batch in 0...1 {
+            for i in 0..<4 {
+                scan.observe(yaw: 0, at: Double(batch * 4 + i) * 0.25, blinked: false) { id }
+            }
+            precondition(scan.phase == .complete && scan.samples.count == 4)
+            if batch == 0 { precondition(scan.retryLiveness() && scan.samples.isEmpty) }
+            else { precondition(!scan.retryLiveness()) }
+        }
         precondition(RecognizeObservation.passes([good, good, changed, changed]))
         precondition(!RecognizeObservation.passes([good, good, good, good]))
         precondition(!RecognizeObservation.passes([good, good, changed]))

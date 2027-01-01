@@ -14,25 +14,30 @@ struct RecognizeObservation {
     // Four observations (passive for lock-screen verification; around movement
     // prompts during enrollment).
     // Never combine evidence across interruptions or partial attempts.
-    static func passes(_ frames: [Self]) -> Bool {
+    enum FailureReason: String { case invalid, inconsistent, staticFrames, median, individual }
+    static func passes(_ frames: [Self]) -> Bool { failure(frames, lock: false) == nil }
+
+    static func failure(_ frames: [Self], lock: Bool) -> FailureReason? {
         guard frames.count == 4, frames.allSatisfy({
             $0.identity.isAdaFace && $0.points.count == 5 && (0...1).contains($0.live)
                 && $0.points.allSatisfy { $0.x.isFinite && $0.y.isFinite }
-        }) else { return false }
-        let scores = frames.map(\.live).sorted()
-        guard (scores[1] + scores[2]) / 2 >= 0.53 else { return false }
+        }) else { return .invalid }
         var changed = false
         for (index, a) in frames.enumerated() {
             for b in frames.prefix(index) {
                 guard let similarity = a.identity.similarity(b.identity), similarity >= FaceProfile.adaFloor else {
-                    return false
+                    return .inconsistent
                 }
                 if similarity < 0.99995 || zip(a.points, b.points).contains(where: {
                     hypot($0.x - $1.x, $0.y - $1.y) >= 0.25
                 }) { changed = true }
             }
         }
-        return changed
+        guard changed else { return .staticFrames }
+        let scores = frames.map(\.live).sorted()
+        guard (scores[1] + scores[2]) / 2 >= 0.53 else { return .median }
+        if lock && scores[0] < 0.53 { return .individual }
+        return nil
     }
 }
 

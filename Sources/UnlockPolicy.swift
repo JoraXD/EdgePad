@@ -1,6 +1,15 @@
 import Foundation
 import QuartzCore
 
+// A system wake may precede the screen wake. Do not spend a scan in the dark.
+struct UnlockSleepState {
+    enum Source { case system, display }
+    private var sleeping = Set<Source>()
+    var paused: Bool { !sleeping.isEmpty }
+    mutating func sleep(_ source: Source) { sleeping.insert(source) }
+    mutating func wake(_ source: Source) { sleeping.remove(source) }
+}
+
 // One use per lock cycle. A wake or notification is only a reason to check
 // the console again, never evidence that the session is actually locked.
 struct UnlockPolicy {
@@ -109,6 +118,11 @@ struct LockInputHistory {
                     input.secondsSinceRightMouseDown, input.secondsSinceOtherMouseDown]
         guard ages.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return .timingUnavailable }
         return ages.allSatisfy({ input.mediaTime - $0 < anchor }) ? .quiet : .manualInput
+    }
+
+    func inputSource(_ input: LockScreenHIDInputSnapshot) -> String {
+        guard status(input) == .manualInput, let anchor else { return "unknown" }
+        return input.mediaTime - input.secondsSinceKeyDown >= anchor ? "keyboard" : "click"
     }
 
     func quiet(_ input: LockScreenHIDInputSnapshot) -> Bool { status(input) == .quiet }

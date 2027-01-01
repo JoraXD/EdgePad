@@ -481,9 +481,16 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                     send(.failed("Не хватает кадров для проверки."))
                     return
                 }
-                guard RecognizeObservation.passes(evidence),
-                      !current.lockAttempt || evidence.allSatisfy({ $0.live >= 0.53 })
-                else {
+                if let reason = RecognizeObservation.failure(evidence, lock: current.lockAttempt) {
+                    lifecycle("recognition.liveness.\(reason.rawValue)")
+                    if (reason == .individual || reason == .median), canCapture(), current.retryLiveness() {
+                        evidence.removeAll(keepingCapacity: true)
+                        sequence = current
+                        completed = false
+                        lifecycle("recognition.liveness.retry")
+                        send(.scanning)
+                        return
+                    }
                     send(.blocked)
                     return
                 }

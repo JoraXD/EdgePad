@@ -125,11 +125,16 @@ final class FaceUnlock: NSObject, ObservableObject {
     func stop() { stopTest(); cancelSetup(); monitor.setEnabled(false) }
     @objc private func sleep(_ note: Notification) {
         if enabled || testing { UnlockJournal.shared.record("workspace.sleep", note.name.rawValue) }
-        cancelSetup(); monitor.sleep(); testMonitor?.sleep()
+        cancelSetup()
+        let source: UnlockSleepState.Source = note.name == NSWorkspace.willSleepNotification ? .system : .display
+        monitor.sleep(source)
+        testMonitor?.sleep(source)
     }
     @objc private func wake(_ note: Notification) {
         if enabled || testing { UnlockJournal.shared.record("workspace.wake", note.name.rawValue) }
-        monitor.wake(); testMonitor?.wake()
+        let source: UnlockSleepState.Source = note.name == NSWorkspace.didWakeNotification ? .system : .display
+        monitor.wake(source)
+        testMonitor?.wake(source)
     }
     @objc private func consoleChanged(_ note: Notification) {
         if enabled || testing { UnlockJournal.shared.record("workspace.session", note.name.rawValue) }
