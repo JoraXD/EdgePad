@@ -2,6 +2,12 @@ import AVFoundation
 
 @main enum VerifyCapture {
     static func main() throws {
+        var window = ExposureWindow()
+        precondition(!window.ready(elapsed: 0, adjusting: false))
+        precondition(!window.ready(elapsed: 0.18, adjusting: true))
+        precondition(!window.ready(elapsed: 0.23, adjusting: false))
+        precondition(window.ready(elapsed: 0.38, adjusting: false))
+        precondition(window.ready(elapsed: 0.45, adjusting: true))
         let w = 640
         let h = 480
         var buffer: CVPixelBuffer?

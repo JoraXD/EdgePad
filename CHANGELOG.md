@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.0
+
+- Open settings from the Dock or Spotlight. The redesigned window remembers its position and keeps gestures running when closed.
+- Reduce idle clipboard and lock checks, pause the lock timer during sleep and release cached face models under memory pressure.
+- Remove redundant cursor warps and share one Accessibility permission check across background services.
+- Adapt camera warm-up to exposure and allow one fresh tracking attempt after a brief detection gap. Discard partial face samples on restart.
+- Handle canonical model paths during verification and support local updates from both 1.13 releases.
+
 ## 1.13.1
 
 - Brightness follows the display under the pointer, including external monitors.

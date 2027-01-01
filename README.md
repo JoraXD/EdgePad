@@ -7,14 +7,16 @@
 
   [Русский](README.ru.md) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-  ![Version 1.13.1](https://img.shields.io/badge/version-1.13.1-blue)
+  ![Version 1.14.0](https://img.shields.io/badge/version-1.14.0-blue)
   ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-555555)
   ![GPL-3.0-only](https://img.shields.io/badge/source-GPL--3.0--only-blue)
 
 </div>
 
-EdgePad is a native macOS menu bar utility. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+EdgePad is a native macOS app. Hold **⌘** (or a custom modifier combination) and slide along an edge of your trackpad or Magic Mouse to control volume, brightness, playback or your editing timeline — without leaving the app you're working in.
+
+Open EdgePad from the Dock or Spotlight to change settings. Closing the window keeps gestures running in the background.
 
 ## What you can do
 

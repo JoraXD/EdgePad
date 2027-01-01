@@ -93,7 +93,7 @@ struct AccessOptions: View {
                 case .unlock: FaceUnlockView(model: model)
                 }
             }
-        }.padding(4).frame(height: 490)
+        }.padding(4).frame(height: 460)
             .onChange(of: nav.page) { previous, current in
                 if previous == .unlock && current != .unlock {
                     FaceUnlock.shared.cancelSetup()

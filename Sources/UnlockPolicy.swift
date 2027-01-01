@@ -116,3 +116,11 @@ struct LockInputHistory {
     // Called after the one submission attempt, regardless of its result.
     mutating func consume() { used = true }
 }
+
+// Compatibility needs a verified unlocked sample within the existing 600 ms boundary.
+enum MonitorInterval {
+    static func milliseconds(busy: Bool, compatibility: Bool, waitingForLock: Bool) -> Int {
+        if busy || waitingForLock { return 150 }
+        return compatibility ? 400 : 3000
+    }
+}

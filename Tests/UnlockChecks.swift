@@ -4,6 +4,12 @@ import CoreGraphics
 // No keychain, camera, user password, live UI control or generated input.
 @main enum UnlockChecks {
     static func main() {
+        for compat in [false,true] {
+            precondition(MonitorInterval.milliseconds(busy:true, compatibility:compat, waitingForLock:false) == 150)
+            precondition(MonitorInterval.milliseconds(busy:false, compatibility:compat, waitingForLock:true) == 150)
+            let idle = MonitorInterval.milliseconds(busy:false, compatibility:compat, waitingForLock:false)
+            precondition(idle == (compat ? 400 : 3000))
+        }
         var count = 0
         func check(_ condition: Bool, _ why: String) {
             precondition(condition, why)

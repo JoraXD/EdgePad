@@ -17,13 +17,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Tray.shared.attach(button)
         }
         let host = NSHostingController(rootView:SettingsView(m:m))
-        host.sizingOptions = [.preferredContentSize,.minSize]
+        host.sizingOptions = []
         window = NSWindow(contentViewController:host)
         window.title = "EdgePad"
-        window.styleMask = [.titled,.closable,.fullSizeContentView]
+        window.styleMask = [.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.isMovableByWindowBackground = true
+        window.contentMinSize = NSSize(width: 840, height: 500)
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1100,height:720)
+        window.setContentSize(NSSize(width:min(1080,screen.width-36),height:min(660,screen.height-36)))
+        window.isRestorable = false
+        installMenu()
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
         window.delegate = self
@@ -42,11 +46,37 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         EdgePadUpdates.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(wake),name:NSWorkspace.didWakeNotification,object:nil)
         window.center()
+        window.setFrameAutosaveName("EdgePad.Settings")
         // Login window launches should stay in the menu bar.
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword:0x70726474)?.enumCodeValue == 0x6c676974
         if !login { showSettings() }
     }
     func applicationWillTerminate(_ notification: Notification) { FaceUnlock.shared.stop(); BlinkSession.shared.cancel(); Tray.shared.stop() }
+    private func installMenu() {
+        let bar = NSMenu()
+        func menu(_ title: String) -> NSMenu {
+            let item = bar.addItem(withTitle:title, action:nil, keyEquivalent:"")
+            let submenu = NSMenu(title:title)
+            item.submenu = submenu
+            return submenu
+        }
+        let app = menu("EdgePad")
+        app.addItem(withTitle:"Настройки…",action:#selector(showSettings),keyEquivalent:",").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle:"Скрыть EdgePad",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        app.addItem(withTitle:"Завершить EdgePad",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        let edit = menu("Правка")
+        for (name, action, key) in [("Отменить","undo:","z"), ("Вырезать","cut:","x"),
+            ("Скопировать","copy:","c"), ("Вставить","paste:","v"), ("Выбрать всё","selectAll:","a")] {
+            edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
+        }
+        let windows = menu("Окно")
+        windows.addItem(withTitle:"Свернуть",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        windows.addItem(withTitle:"Закрыть",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        NSApp.windowsMenu = windows
+        NSApp.mainMenu = bar
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     @objc func statusClick() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { showSettings() }
         else { Tray.shared.show() }
@@ -62,7 +92,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         m.launchStatus()
         m.check()
         m.visible = true
-        NSApp.activate(ignoringOtherApps:true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        NSApp.unhide(nil)
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
     func windowDidResignKey(_ notification: Notification) { m.stopRecording() }
@@ -92,6 +124,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 let app = NSApplication.shared
 let delegate = App()
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(.regular)
 app.delegate = delegate
 app.run()
