@@ -84,6 +84,10 @@ struct InputSurfaceChecks {
         expect(!capture.isActive(at:2.23),"previous lease expired")
         expect(capture.renew(at:2.40),"late processing still starts a fresh lease")
         expect(capture.isActive(at:2.50),"watchdog uses the renewed processing time")
+        expect(PointerFilter.passThrough(hasAnchor:false, leaseActive:true),"nil anchor never suppresses")
+        expect(PointerFilter.passThrough(hasAnchor:false, leaseActive:false),"idle pointer passes through")
+        expect(!PointerFilter.passThrough(hasAnchor:true, leaseActive:true),"active anchored capture filters")
+        expect(PointerFilter.passThrough(hasAnchor:true, leaseActive:false),"expired lease passes through")
         print("Input surface checks passed")
     }
 }

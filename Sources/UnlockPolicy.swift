@@ -118,9 +118,12 @@ struct LockInputHistory {
 }
 
 // Compatibility needs a verified unlocked sample within the existing 600 ms boundary.
+// Idle polling stays at 400 ms even before the option is enabled, so turning it on
+// cannot leave a 3 s stale unlocked observation at the next lock.
 enum MonitorInterval {
     static func milliseconds(busy: Bool, compatibility: Bool, waitingForLock: Bool) -> Int {
+        _ = compatibility
         if busy || waitingForLock { return 150 }
-        return compatibility ? 400 : 3000
+        return 400
     }
 }

@@ -55,7 +55,15 @@ jobs:
           version="${{ steps.notes.outputs.version }}"
           tag="v$version-preview"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Preview already published; refusing to replace immutable assets."
+            existing="$(gh release view "$tag" --json body --jq .body)"
+            generated="$(cat "$RUNNER_TEMP/notes.md")"
+            existing="${existing%"${existing##*[![:space:]]}"}"
+            generated="${generated%"${generated##*[![:space:]]}"}"
+            if [[ "$existing" != "$generated" ]]; then
+              echo "Preview already published with different notes; refusing to leave stale release notes."
+              exit 1
+            fi
+            echo "Preview already published; notes match and assets stay immutable."
             exit 0
           fi
           gh release create "$tag" build/EdgePad.dmg build/EdgePad.dmg.sha256 \

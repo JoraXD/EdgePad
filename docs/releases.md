@@ -4,7 +4,7 @@
 
 Add one `## X.Y.Z` section with a bullet list to `CHANGELOG.md` matching `CFBundleShortVersionString` in `Info.plist`. Run `bash Tools/release-notes.sh X.Y.Z preview` to check the description. Missing, empty or duplicate entries stop release preparation.
 
-GitHub Actions attaches the matching notes and installation instructions to new previews. Existing releases stay unchanged. For stable releases, copy the contents of `build/release-X.Y.Z/RELEASE_NOTES.md` into the release description after reviewing the assets.
+GitHub Actions attaches the matching notes and installation instructions to new previews. If that preview already exists, the workflow succeeds only when the published notes still match `CHANGELOG.md`; a mismatch fails the job so stale notes cannot pass CI. For stable releases, copy the contents of `build/release-X.Y.Z/RELEASE_NOTES.md` into the release description after reviewing the assets.
 
 ## Update checks
 

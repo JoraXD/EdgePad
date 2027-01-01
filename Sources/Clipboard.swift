@@ -46,7 +46,6 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
     var items: [ClipRecord] { history.records.filter { $0.content.matches(query) } }
     private var lastChange = NSPasteboard.general.changeCount
     private var poll: Timer?
-    private var rapidUntil = 0.0
     private var hold = PasteHold()
     private var heldTimer: Timer?
     private var target: NSRunningApplication?
@@ -119,7 +118,10 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         }
         if poll == nil {
             lastChange = NSPasteboard.general.changeCount
-            schedulePoll(rapid: true)
+            let timer = Timer(timeInterval: ClipboardPoll.interval, repeats: true) { [weak self] _ in self?.capture() }
+            timer.tolerance = ClipboardPoll.tolerance
+            RunLoop.main.add(timer, forMode: .common)
+            poll = timer
         }
         if let tap {
             if !CGEvent.tapIsEnabled(tap:tap) { CGEvent.tapEnable(tap:tap,enable:true) }
@@ -142,23 +144,6 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         ready = true
     }
 
-    private func schedulePoll(rapid: Bool) {
-        let now = ProcessInfo.processInfo.systemUptime
-        if rapid { rapidUntil = now + 5 }
-        let fast = now < rapidUntil
-        let interval = fast ? 0.22 : 1.0
-        if let poll, poll.timeInterval == interval { return }
-        poll?.invalidate()
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] timer in
-            guard let self, self.poll === timer else { return }
-            let previous = self.lastChange
-            self.capture()
-            if self.poll === timer { self.schedulePoll(rapid: self.lastChange != previous) }
-        }
-        timer.tolerance = fast ? 0.035 : 0.12
-        RunLoop.main.add(timer, forMode: .common)
-        poll = timer
-    }
     private func capture() {
         let board = NSPasteboard.general
         let tick = board.changeCount
@@ -180,10 +165,6 @@ final class Clipboard: NSObject, ObservableObject, NSWindowDelegate {
         if type == .flagsChanged {
             if hold.down && !flags.contains(.maskCommand) { _ = finish(now) }
             return false
-        }
-        // Restore the original cadence before the foreground app processes Copy or Cut.
-        if type == .keyDown, flags.contains(.maskCommand), (code == 8 || code == 7), poll != nil {
-            schedulePoll(rapid: true)
         }
         guard code == 9 else {
             if hold.down && type == .keyDown && !showing { _ = finish(now) }

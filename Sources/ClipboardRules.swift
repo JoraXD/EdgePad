@@ -1,5 +1,10 @@
 import Foundation
 
+enum ClipboardPoll {
+    static let interval = 0.22
+    static let tolerance = 0.035
+}
+
 struct PasteHold {
     enum Result { case pass, swallow, paste, show }
     private(set) var down = false

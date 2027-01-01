@@ -58,15 +58,17 @@ final class Pointer {
             return pass
         }
         lock.lock()
-        guard anchor != nil else { lock.unlock(); return pass }
-        let active = lease.isActive(at:ProcessInfo.processInfo.systemUptime)
         let currentAnchor = anchor
-        if !active {
-            lease.release()
-            anchor = nil
+        let active = lease.isActive(at:ProcessInfo.processInfo.systemUptime)
+        if PointerFilter.passThrough(hasAnchor: currentAnchor != nil, leaseActive: active) {
+            if currentAnchor != nil {
+                lease.release()
+                anchor = nil
+            }
+            lock.unlock()
+            return pass
         }
         lock.unlock()
-        guard active else { return pass }
         // An intentional click, modifier change, or release ends capture without swallowing it.
         if kind == .leftMouseDown || kind == .rightMouseDown || kind == .otherMouseDown {
             Controller.shared.cancel()

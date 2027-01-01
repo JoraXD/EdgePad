@@ -116,6 +116,13 @@ struct PointerCaptureLease {
     mutating func release() { deadline = -.infinity }
 }
 
+// Pass events through when capture has no cursor anchor, even if a lease bit is stale.
+enum PointerFilter {
+    static func passThrough(hasAnchor: Bool, leaseActive: Bool) -> Bool {
+        !hasAnchor || !leaseActive
+    }
+}
+
 struct Touch {
     var id: Int32
     var x, y: Double

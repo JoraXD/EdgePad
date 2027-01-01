@@ -92,6 +92,7 @@ final class FaceUnlock: NSObject, ObservableObject {
         UnlockSettings.compatibility = value
         compatibility = value
         UnlockJournal.shared.record(value ? "compatibility.enabled" : "compatibility.disabled")
+        monitor.refresh()
     }
     func openJournal() {
         if !FileManager.default.fileExists(atPath: UnlockJournal.shared.url.path) {

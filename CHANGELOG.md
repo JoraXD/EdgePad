@@ -9,7 +9,7 @@
 - Find gesture zones, sensitivity, playback, menu bar icons, clipboard history, face sign-in and system settings in the sidebar.
 - Select a zone on the trackpad or Magic Mouse diagram to edit its size and actions. Disabled zones appear in gray. The editor moves below the diagram in narrow windows.
 - Fixed model file validation when macOS resolves the same folder through different paths.
-- Reduce idle clipboard and lock checks, pause the lock timer during sleep and release cached face models under memory pressure.
+- Reduce idle lock checks, pause the lock timer during sleep and release cached face models under memory pressure.
 - Remove redundant cursor warps and share one Accessibility permission check across background services.
 - Adapt camera warm-up to exposure and allow one fresh tracking attempt after a brief detection gap. Discard partial face samples on restart.
 - Added support for updating from both 1.13.0 and 1.13.1 with the local installer.

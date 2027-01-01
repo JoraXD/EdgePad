@@ -499,6 +499,8 @@ do {
     expect(replacement.update(id: stale, now: 65, focused: true) == .idle, "old timeout ignored")
     expect(replacement.update(id: current, now: 4, focused: true, clicked: true) == .start, "continue immediately")
 }
+expect(ClipboardPoll.interval == 0.22, "clipboard history keeps the documented 220 ms sample window")
+expect(ClipboardPoll.tolerance == 0.035, "clipboard poll tolerance stays tight enough for rapid copies")
 print("\(tests) checks passed. Half-width timeline motion: \(precise.total) slow, \(rapid.total) fast.")
 
 let trackingReference = FaceProfile(revision: FaceProfile.adaRevision, values: Array(repeating: 1, count: 512))!

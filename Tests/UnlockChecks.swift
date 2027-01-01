@@ -8,7 +8,8 @@ import CoreGraphics
             precondition(MonitorInterval.milliseconds(busy:true, compatibility:compat, waitingForLock:false) == 150)
             precondition(MonitorInterval.milliseconds(busy:false, compatibility:compat, waitingForLock:true) == 150)
             let idle = MonitorInterval.milliseconds(busy:false, compatibility:compat, waitingForLock:false)
-            precondition(idle == (compat ? 400 : 3000))
+            precondition(idle == 400)
+            precondition(idle + 50 <= 600)
         }
         var count = 0
         func check(_ condition: Bool, _ why: String) {

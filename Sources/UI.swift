@@ -269,7 +269,7 @@ struct SettingsView: View {
         VStack(alignment:.leading,spacing:22) {
             HStack(spacing:8) {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:36,height:36)
-                Text("EdgePad").font(.system(size:20,weight:.semibold,design:.rounded))
+                Text("EdgePad").font(.title2.weight(.semibold))
             }.padding(.leading,4)
             section("Управление",[2,0,1])
             section("Возможности",[4,5,6])
@@ -288,7 +288,7 @@ struct SettingsView: View {
             HStack(spacing:10) {
                 Text("Сочетание для жестов").font(.headline)
                 Spacer(minLength:0)
-                Text(m.hold.label).font(.system(size:15,weight:.medium))
+                Text(m.hold.label).font(.body.weight(.medium))
                     .padding(.horizontal,9).frame(height:25)
                     .background(.quaternary,in:RoundedRectangle(cornerRadius:6))
                 Button(m.recordingHold ? "Отмена" : "Изменить") {
@@ -335,7 +335,7 @@ struct SettingsView: View {
                 Pad(model:m)
                 HStack {
                     Text(m.testing ? (m.message ?? m.levels) : "Удерживай \(m.hold.label) и проведи пальцем")
-                        .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }
                         .disabled(m.recordingHold || (!m.enabled || !m.connected(m.selectedSurface) || (m.selectedSurface == .magicMouse && !m.mouseEnabled)) && !m.testing).controlSize(.small)
@@ -388,7 +388,7 @@ struct SettingsView: View {
             Divider()
             VStack(alignment:.leading,spacing:0) {
                 VStack(alignment:.leading,spacing:6) {
-                    Text(names[m.page]).font(.system(size:26,weight:.bold))
+                    Text(names[m.page]).font(.largeTitle.weight(.bold))
                     Text(hints[m.page]).foregroundStyle(.secondary)
                 }.padding(.horizontal,24).padding(.top,40).padding(.bottom,18)
                 GeometryReader { area in

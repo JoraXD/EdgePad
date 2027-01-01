@@ -20,7 +20,8 @@ final class UnlockMonitor: @unchecked Sendable {
     private func scheduleNext() {
         guard let clock, !asleep else { return }
         let busy = settling != nil || matched != nil || camera != nil ||
-            (policy.phase != .idle && policy.phase != .spent) || CACurrentMediaTime() < fastUntil
+            (policy.phase != .idle && policy.phase != .spent) || CACurrentMediaTime() < fastUntil ||
+            (lastSession == "locked" && policy.phase == .idle)
         let delay = MonitorInterval.milliseconds(busy: busy, compatibility: UnlockSettings.compatibility,
                                                  waitingForLock: lastSession == "grace")
         clock.schedule(deadline: .now() + .milliseconds(delay), leeway: .milliseconds(delay == 150 ? 25 : 50))
@@ -116,6 +117,13 @@ final class UnlockMonitor: @unchecked Sendable {
         queue.async { [self] in
             guard clock != nil else { return }
             log("monitor.consoleChanged")
+            transition()
+        }
+    }
+    func refresh() {
+        queue.async { [self] in
+            guard clock != nil, !asleep else { return }
+            log("monitor.refresh")
             transition()
         }
     }
