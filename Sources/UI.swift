@@ -283,27 +283,46 @@ struct SettingsView: View {
             .frame(width:196).background(.regularMaterial)
     }
 
+    private var gestureShortcut: some View {
+        VStack(alignment:.leading,spacing:7) {
+            HStack(spacing:10) {
+                Text("Сочетание для жестов").font(.headline)
+                Spacer(minLength:0)
+                Text(m.hold.label).font(.system(size:15,weight:.medium))
+                    .padding(.horizontal,9).frame(height:25)
+                    .background(.quaternary,in:RoundedRectangle(cornerRadius:6))
+                Button(m.recordingHold ? "Отмена" : "Изменить") {
+                    if m.recordingHold { m.stopRecording() } else { m.recordHold() }
+                }.disabled(m.permission.pending)
+            }
+            if m.recordingHold {
+                Text(m.message ?? "Нажми нужные клавиши").foregroundStyle(Color.accentColor)
+                    .fixedSize(horizontal:false,vertical:true)
+            } else {
+                HStack {
+                    Text("Для всех профилей и устройств").foregroundStyle(.secondary)
+                    Spacer(minLength:0)
+                    if !m.hold.isStandard {
+                        Button("Вернуть ⌘") {
+                            m.stopRecording()
+                            m.hold = .standard
+                            m.message = nil
+                        }.buttonStyle(.link)
+                    }
+                }
+            }
+        }.font(.callout).padding(12)
+            .background(Color.accentColor.opacity(m.recordingHold ? 0.12 : 0.055),in:RoundedRectangle(cornerRadius:12))
+    }
+
     private var device: some View {
         VStack(spacing:15) {
-                HStack {
-                    Picker("Профиль",selection:$m.selected) {
-                        ForEach(Profile.allCases,id:\.self) { group in
-                            Label(group.title,systemImage:group.icon).tag(group)
-                        }
-                    }.frame(maxWidth:235)
-                    Spacer()
-                    HStack(spacing:6) {
-                        Button(m.recordingHold ? "Отмена" : "\(m.hold.label)  +  жест") {
-                            if m.recordingHold { m.stopRecording(); m.message = nil }
-                            else { m.recordHold() }
-                        }
-                        .help("Нажми, чтобы задать своё сочетание для жестов")
-                        if !m.hold.isStandard {
-                            Button("⌘") { m.stopRecording(); m.hold = .standard; m.message = nil }
-                                .help("Вернуть ⌘")
-                        }
-                    }.font(.callout.weight(.medium)).controlSize(.small)
-                }
+                gestureShortcut
+                Picker("Профиль",selection:$m.selected) {
+                    ForEach(Profile.allCases,id:\.self) { group in
+                        Label(group.title,systemImage:group.icon).tag(group)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
                 HStack {
                     Picker("Устройство",selection:$m.selectedSurface) {
                         ForEach(InputSurface.allCases,id:\.self) { surface in
@@ -315,11 +334,11 @@ struct SettingsView: View {
                 }
                 Pad(model:m)
                 HStack {
-                    Text(m.recordingHold ? (m.message ?? "Зажми модификаторы и отпусти. Esc отменяет.") : m.testing ? (m.message ?? m.levels) : "Удерживай \(m.hold.label) и проведи пальцем")
+                    Text(m.testing ? (m.message ?? m.levels) : "Удерживай \(m.hold.label) и проведи пальцем")
                         .font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     Button(m.testing ? "Завершить" : "Проверить") { m.testing.toggle() }
-                        .disabled((!m.enabled || !m.connected(m.selectedSurface) || (m.selectedSurface == .magicMouse && !m.mouseEnabled)) && !m.testing).controlSize(.small)
+                        .disabled(m.recordingHold || (!m.enabled || !m.connected(m.selectedSurface) || (m.selectedSurface == .magicMouse && !m.mouseEnabled)) && !m.testing).controlSize(.small)
                 }
         }.frame(width:402)
     }

@@ -24,7 +24,7 @@ The tray requires macOS 27 and a supported system service. The other features ca
 
 Hold ⌘ before touching the trackpad. Start within the outer 18% by default. In a corner, the first direction of movement decides which edge wins. Lift your finger between gestures. A second finger or a modifier outside the chosen combination cancels the gesture.
 
-To use another combination, click **⌘  +  жест** under **Зоны жестов**, hold the modifiers you want, then release them. Esc cancels recording. Only ⌃, ⌥, ⇧, ⌘ and fn are accepted. The button **⌘** restores the default. The same combination arms Magic Mouse gestures.
+In **Зоны жестов**, click **Изменить** next to **Сочетание для жестов**. Hold one or more of ⌃ ⌥ ⇧ ⌘ fn, check the preview and release to save. Esc cancels recording. **Вернуть ⌘** restores the default for all profiles and devices.
 
 | Start here | Move | Default action |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Under **Перемотка** (Seeking), choose how playback is controlled.
 
 ### Make a custom shortcut
 
-Open **Зоны жестов** (Zones), pick a profile, click a region and select a direction. Click **Записать** (Record), then press the shortcut once. Esc cancels recording. EdgePad saves the physical key and modifiers. Some system shortcuts never reach the recorder. Use **…** to disable a direction or restore its default. Individual zone sizes take precedence over the shared edge width.
+Open **Зоны жестов** (Zones), pick a profile, click a region and select a direction. Click **Назначить клавиши** (Assign keys) or **Изменить сочетание** (Change shortcut), then press the shortcut once. Esc cancels recording. EdgePad saves the physical key and modifiers. Some system shortcuts never reach the recorder. Use **…** to disable a direction or restore its default. Individual zone sizes take precedence over the shared edge width.
 
 Add apps to **Система → Исключения** (Exclusions) to skip gestures, pointer control and clipboard handling while they are active.
 

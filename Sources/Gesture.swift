@@ -55,6 +55,27 @@ struct GestureHold: Equatable {
     }
 }
 
+// Retain the full chord as the user lifts one key at a time.
+struct HoldCapture {
+    private(set) var keys: UInt64 = 0
+    private(set) var rejected = false
+
+    mutating func reject() {
+        rejected = rejected || keys != 0
+        keys = 0
+    }
+
+    mutating func update(_ flags: UInt64) -> GestureHold? {
+        let modifiers = flags & GestureHold.mask
+        if modifiers == 0 {
+            defer { self = HoldCapture() }
+            return keys == 0 || rejected ? nil : GestureHold(keys)
+        }
+        if !rejected { keys |= modifiers }
+        return nil
+    }
+}
+
 // Never combine touch identities from two independent hardware streams.
 struct GestureOwner {
     private(set) var token: UInt64?

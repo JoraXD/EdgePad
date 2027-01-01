@@ -30,9 +30,9 @@ struct ZoneEditor: View {
         }
         return HStack(spacing:9) {
             Text(z.arrow(positive)).font(.title3).frame(width:24)
-            Text(label).lineLimit(1).minimumScaleFactor(0.7)
+            Text(m.recording == positive ? "Нажми клавиши…" : label).lineLimit(1).minimumScaleFactor(0.7)
             Spacer()
-            Button(m.recording == positive ? "Отмена" : "Записать") {
+            Button(m.recording == positive ? "Отмена" : custom && action != .off ? "Изменить сочетание" : "Назначить клавиши") {
                 if m.recording == positive { m.stopRecording() } else { m.record(positive) }
             }
             Menu {
@@ -64,9 +64,8 @@ struct ZoneEditor: View {
             line(true)
             line(false)
             Divider()
-            Text(m.recordingHold ? "Зажми модификаторы для жестов и отпусти. Esc отменяет запись." :
-                m.recording != nil ? "Нажми сочетание в этом окне. Esc отменяет запись." :
-                "«Записать» назначает сочетание клавиш. В меню «…» можно отключить направление или вернуть исходное действие.")
+            Text(m.recording != nil ? "Нажми сочетание один раз, например ⌘K. Esc — отмена." :
+                "Жест в выбранном направлении выполнит назначенное сочетание. В меню «…» можно вернуть исходное действие.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

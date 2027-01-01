@@ -7,7 +7,7 @@
 <key>CFBundleIdentifier</key><string>ru.justsurp.EdgePad</string>
 <key>CFBundleDevelopmentRegion</key><string>ru</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>31</string>
+<key>CFBundleVersion</key><string>32</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleShortVersionString</key><string>1.14.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

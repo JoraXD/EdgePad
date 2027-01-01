@@ -53,6 +53,18 @@ struct InputSurfaceChecks {
         expect(InputSurface.magicMouse.mask == 2 && InputSurface.trackpad.mask == 1,"native mask ABI")
         expect(GestureHold.restore(nil) == .standard && GestureHold.restore(0).isStandard,"default hold")
         expect(GestureHold.standard.matches(GestureHold.command) && !GestureHold.standard.matches(GestureHold.command|GestureHold.option),"exact command")
+        var holdCapture = HoldCapture()
+        for first in [GestureHold.control, GestureHold.option] {
+            expect(holdCapture.update(first) == nil, "wait for release")
+            expect(holdCapture.update(GestureHold.control | GestureHold.option) == nil, "joined chord")
+            expect(holdCapture.update(first) == nil, "partial release")
+            expect(holdCapture.update(0)?.label == "⌃⌥", "preserve both modifiers")
+        }
+        _ = holdCapture.update(GestureHold.command)
+        holdCapture.reject()
+        expect(holdCapture.update(0) == nil, "invalid shortcut must not overwrite hold")
+        _ = holdCapture.update(GestureHold.shift)
+        expect(holdCapture.update(0)?.label == "⇧", "retry after rejection")
         let custom = GestureHold(GestureHold.control|GestureHold.option|1)
         expect(custom.label == "⌃⌥" && custom.matches(GestureHold.control|GestureHold.option),"custom hold")
         expect(!custom.matches(GestureHold.control) && !custom.matches(GestureHold.control|GestureHold.option|GestureHold.shift),"hold mismatch")

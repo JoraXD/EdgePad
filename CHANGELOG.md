@@ -2,6 +2,7 @@
 
 ## 1.14.0
 
+- Added a visible gesture shortcut editor with live feedback, a reset button and separate controls for each swipe direction. Releasing a multi-key shortcut one key at a time now preserves the full combination.
 - Fixed overlapping clipboard controls and a stale focus outline in the settings sidebar.
 - Fixed the local updater on macOS Bash when using a UTF-8 locale.
 - Open settings from Spotlight, Applications or the menu bar. EdgePad stays out of the Dock and ⌘Tab. Closing the window keeps gestures running.

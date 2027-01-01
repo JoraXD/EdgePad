@@ -69,20 +69,26 @@ extension Controller {
         stopRecording()
         cancel()
         recordingHold = true
-        message = "Зажми модификаторы и отпусти. Esc отменяет."
-        var held: UInt64 = 0
+        let prompt = "Зажми одну или несколько клавиш из ⌃ ⌥ ⇧ ⌘ fn и отпусти, чтобы сохранить. Esc отменяет запись."
+        message = prompt
+        var capture = HoldCapture()
         recordToken = NSEvent.addLocalMonitorForEvents(matching:[.flagsChanged,.keyDown]) { [weak self] event in
             guard let self, self.recordingHold, NSApp.isActive else { return event }
             if event.type == .keyDown {
                 guard !event.isARepeat else { return nil }
-                if event.keyCode == 53 { self.stopRecording(); self.message = nil; return nil }
-                self.message = "Нужны только модификаторы: ⌃ ⌥ ⇧ ⌘ fn"
+                if event.keyCode == 53 { self.stopRecording(); return nil }
+                capture.reject()
+                self.message = "Можно использовать только ⌃ ⌥ ⇧ ⌘ fn. Отпусти клавиши и попробуй снова. Esc — отмена."
                 return nil
             }
-            let flags = UInt64(event.modifierFlags.intersection([.command,.shift,.option,.control,.function]).rawValue)
-            if flags != 0 { held = flags; return nil }
-            guard held != 0 else { return nil }
-            self.hold = GestureHold(held)
+            guard let chord = capture.update(UInt64(event.modifierFlags.rawValue)) else {
+                if !capture.rejected {
+                    self.message = capture.keys == 0 ? prompt :
+                        "Отпусти клавиши, чтобы сохранить \(GestureHold(capture.keys).label). Esc — отмена."
+                }
+                return nil
+            }
+            self.hold = chord
             self.stopRecording()
             self.message = nil
             return nil
