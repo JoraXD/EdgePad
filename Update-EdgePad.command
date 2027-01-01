@@ -36,7 +36,7 @@ export EDGEPAD_SIGN_IDENTITY="$identity"
 if [[ ! -e .signing-identity ]]; then printf '%s\n' "$identity" > .signing-identity; fi
 echo "При первом переходе на сертификат macOS может повторно запросить разрешения и доступ к ранее созданным элементам Связки ключей."
 new_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)"
-echo "Проверяю проект и собираю EdgePad $new_version…"
+echo "Проверяю проект и собираю EdgePad ${new_version}…"
 bash test.sh
 out="$(mktemp -d /tmp/EdgePad-update.XXXXXXXX)"
 bash build.sh "$out"
