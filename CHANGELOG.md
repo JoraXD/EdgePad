@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Face sign-in now waits for both the Mac and the display to wake when both were asleep. EdgePad also checks whether the session locked just before the display went to sleep.
+- If the liveness score is too low, EdgePad checks four fresh frames once more within the original timeout. The same thresholds apply, and EdgePad still submits the password at most once.
+- The local unlock log now explains why a liveness check failed and distinguishes a key press from a mouse click when manual input blocks sign-in. It does not record which key was pressed.
+
 ## 1.14.0
 
 - Added a visible gesture shortcut editor with live feedback, a reset button and separate controls for each swipe direction. Releasing a multi-key shortcut one key at a time now preserves the full combination.
