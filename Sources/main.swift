@@ -20,7 +20,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host.sizingOptions = []
         window = NSWindow(contentViewController:host)
         window.title = "EdgePad"
-        window.styleMask = [.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView]
+        window.styleMask = [.titled,.closable,.resizable,.fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.contentMinSize = NSSize(width: 840, height: 500)
@@ -71,7 +71,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
         }
         let windows = menu("Окно")
-        windows.addItem(withTitle:"Свернуть",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
         windows.addItem(withTitle:"Закрыть",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
@@ -124,6 +123,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 let app = NSApplication.shared
 let delegate = App()
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(.accessory)
 app.delegate = delegate
 app.run()

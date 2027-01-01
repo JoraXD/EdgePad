@@ -126,13 +126,23 @@ struct ClipboardOptions: View {
                 Text("⌘V").font(.system(size:15,weight:.medium)).frame(width:60,height:32).edgeGlass(10)
                 Text("Нажми для обычной вставки. Удерживай, чтобы выбрать из истории.").fixedSize(horizontal:false,vertical:true)
             }
-            Picker("Хранить записей",selection:$model.limit) {
-                ForEach([10,20,40,80],id:\.self) { Text("\($0)").tag($0) }
-            }.pickerStyle(.segmented).disabled(!model.enabled)
-            HStack {
-                Text("Удержание")
-                Slider(value:$model.delay,in:0.22...0.80,step:0.02)
-                Text("\(Int((model.delay*1000).rounded())) мс").monospacedDigit().frame(width:56)
+            Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:16) {
+                GridRow {
+                    Text("Хранить записей").fixedSize().accessibilityHidden(true)
+                    Picker("Хранить записей",selection:$model.limit) {
+                        ForEach([10,20,40,80],id:\.self) { Text("\($0)").tag($0) }
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:216,alignment:.leading)
+                }
+                GridRow {
+                    Text("Удержание").accessibilityHidden(true)
+                    HStack(spacing:12) {
+                        Slider(value:$model.delay,in:0.22...0.80,step:0.02)
+                            .accessibilityLabel("Удержание")
+                            .accessibilityValue("\(Int((model.delay*1000).rounded())) мс")
+                        Text("\(Int((model.delay*1000).rounded())) мс")
+                            .monospacedDigit().frame(width:56).accessibilityHidden(true)
+                    }
+                }
             }.disabled(!model.enabled)
             Divider()
             Label("Текст, изображения и файлы",systemImage:"doc.on.doc").font(.headline)

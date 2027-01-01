@@ -120,7 +120,7 @@ struct SettingsView: View {
         switch m.page {
         case 6: return "Обработка на этом Mac"
         case 5: return "История очищается при блокировке"
-        case 4: return "Открыть настройки можно из Dock или сочетанием ⌘,"
+        case 4: return "Правый клик по значку EdgePad открывает настройки"
         case 3: return "EdgePad \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")"
         default: return "Профили переключаются автоматически"
         }
@@ -223,6 +223,7 @@ struct SettingsView: View {
                 .fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading)
         }
     }
+    @FocusState private var sidebarFocus: Int?
     private let names = ["Отклик", "Перемотка", "Зоны жестов", "Система", "Строка меню", "Буфер обмена", "Вход по лицу"]
     private let symbols = ["slider.horizontal.3", "forward.end", "rectangle.split.3x1", "gearshape", "menubar.rectangle", "doc.on.clipboard", "faceid"]
     private let hints = [
@@ -241,6 +242,7 @@ struct SettingsView: View {
                 .padding(.leading,11).padding(.bottom,3)
             ForEach(pages,id: \.self) { i in
                 Button {
+                    sidebarFocus = i
                     if m.page != i { m.page = i }
                 } label: {
                     HStack(spacing:10) {
@@ -249,7 +251,16 @@ struct SettingsView: View {
                         Spacer()
                     }.padding(.horizontal,10).frame(height:34).contentShape(Rectangle())
                         .background(Color.accentColor.opacity(m.page == i ? 0.15 : 0),in:RoundedRectangle(cornerRadius:9))
-                }.buttonStyle(.plain).accessibilityAddTraits(m.page == i ? .isSelected : [])
+                }.buttonStyle(.plain)
+                    .focused($sidebarFocus, equals:i)
+                    .focusEffectDisabled()
+                    .overlay(alignment:.trailing) {
+                        if sidebarFocus == i && m.page != i {
+                            Image(systemName:"return").font(.caption).foregroundStyle(.secondary)
+                                .padding(.trailing,10).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityAddTraits(m.page == i ? .isSelected : [])
             }
         }
     }
@@ -352,6 +363,9 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing:0) {
             sidebar
+                .onChange(of:m.page) { _, page in
+                    if sidebarFocus != nil { sidebarFocus = page }
+                }
             Divider()
             VStack(alignment:.leading,spacing:0) {
                 VStack(alignment:.leading,spacing:6) {
@@ -372,6 +386,8 @@ struct SettingsView: View {
                     Text(m.testing ? "Проверка без выполнения действий · " + m.selected.title : footer)
                     Spacer()
                     if !m.enabled { Text("Жесты на паузе") }
+                    Button("Выйти") { NSApp.terminate(nil) }
+                        .buttonStyle(.plain).help("Завершить EdgePad и остановить жесты")
                 }.font(.callout).foregroundStyle(.secondary).padding(.horizontal,24).frame(height:40)
             }.background(Color(nsColor:.windowBackgroundColor))
         }.ignoresSafeArea()

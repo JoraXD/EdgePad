@@ -18,7 +18,7 @@ EdgePad is a native macOS app. Hold **⌘** (or a custom modifier combination) a
 
 ### What’s new in 1.14.0
 
-Open EdgePad from the Dock or switch to it with ⌘Tab. With EdgePad active, press **⌘,** to open settings. Closing the window keeps gestures running.
+Open settings from Spotlight or Applications, or right-click the EdgePad menu bar icon. EdgePad stays out of the Dock and ⌘Tab. Closing the window keeps gestures running.
 
 Choose **Зоны жестов** (Gesture zones) in the sidebar. Select a region on the trackpad or Magic Mouse diagram to adjust its size and actions. The editor appears beside the diagram or below it in narrow windows.
 

@@ -16,7 +16,7 @@ The tray requires macOS 27 and a supported system service. The other features ca
 1. Unzip the app or [build it locally](#build-and-test). Quit any earlier copy. Move **EdgePad.app** to **Applications** (`/Applications`) before launching it. Run one copy at a time.
 2. Click **Настроить** (Set up). In **System Settings → Privacy & Security**, enable EdgePad under **Device Control and Data Access** or **Accessibility**, depending on macOS. This grants broad control over other apps. EdgePad uses it for key events, pointer control and menu items. If EdgePad is missing, add the app from Applications using **+**.
 3. Open **Зоны жестов** (Gesture zones), enable gestures and click **Проверить** (Test). Hold the gesture combination (either Command key by default) and move one finger up along the right edge. The diagram shows the touch and active zone. Test mode simulates changes without sending commands. Click **Завершить** (Finish).
-4. Close the window to keep gestures running. Reopen settings from the Dock, right-click the menu bar icon or press **⌘,** while EdgePad is active. Enable launch at login under **Система** (System).
+4. Close the window to keep gestures running. Open EdgePad from Spotlight or Applications, or right-click its menu bar icon. Click **Выйти** to quit. Enable launch at login under **Система** (System).
 
 **Try the clipboard next.** Copy two short lines separately, a moment apart. In another app, hold ⌘V for about half a second, release, press ↓ and then Return. The earlier line should appear at the insertion point.
 
