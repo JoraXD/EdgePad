@@ -2,6 +2,16 @@ import AVFoundation
 import CoreImage
 import Vision
 
+struct ExposureWindow {
+    private var stableSince: Double?
+    mutating func ready(elapsed: Double, adjusting: Bool) -> Bool {
+        if elapsed >= 0.45 { return true }
+        if adjusting { stableSince = nil; return false }
+        if stableSince == nil { stableSince = elapsed }
+        return elapsed >= 0.22 && elapsed - (stableSince ?? elapsed) >= 0.13
+    }
+}
+
 /// Extract on the capture queue. Only guidance and the
 /// final descriptor leave it. Never export or retain a sample buffer.
 final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
@@ -43,6 +53,8 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private let lifecycle: (String) -> Void
     private var didReportFirstFrame = false
     private var exposureStart: Double?
+    private var exposure = ExposureWindow()
+    private var cameraDevice: AVCaptureDevice?
     private var exposureReady = false
     private var sequence: FaceSequence?
     private let canCapture: () -> Bool
@@ -121,7 +133,7 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
     }
 
-    private func openCamera() {
+    private func openCamera(retry: Int = 0) {
         guard !stopped && canCapture() else { lifecycle("camera.cancelled.beforeOpen"); return }
         lifecycle("camera.configuring")
         guard
@@ -131,9 +143,18 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             !camera.isContinuityCamera,
             let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input)
         else {
+            if sequence?.lockAttempt == true, retry < 3,
+               AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+                lifecycle("camera.retry")
+                queue.asyncAfter(deadline: .now() + .milliseconds(120 << retry)) { [weak self] in
+                    self?.openCamera(retry: retry + 1)
+                }
+                return
+            }
             send(.failed("Встроенная камера недоступна"))
             return
         }
+        cameraDevice = camera
         session.addInput(input)
         if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
         let output = AVCaptureVideoDataOutput()
@@ -244,13 +265,28 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         updateHint()
     }
 
+    private func trackingGap(_ reason: String) {
+        if sequence?.lockAttempt == true, sequence?.samples.isEmpty == false {
+            lifecycle("tracking." + reason)
+            if sequence?.restartTracking() == true {
+                evidence.removeAll()
+                previousBox = nil
+                lastSeen = nil
+                blink.reset()
+                lifecycle("recognition.reacquiring")
+                return
+            }
+        }
+        sequence?.interrupt()
+    }
+
     private func trackPosition(_ box: CGRect) {
         if let prev = previousBox,
             prev.intersection(box).width < min(prev.width, box.width) * 0.55
                 || prev.intersection(box).height < min(prev.height, box.height) * 0.55
         {
             blink.reset()
-            sequence?.interrupt()
+            trackingGap("position")
         }
         previousBox = box
     }
@@ -291,7 +327,8 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 lifecycle("camera.exposureSettling")
                 send(.warming)
             }
-            guard now - (exposureStart ?? now) >= 0.45 else { return }
+            guard exposure.ready(elapsed: now - (exposureStart ?? now),
+                                 adjusting: cameraDevice?.isAdjustingExposure ?? true) else { return }
             exposureReady = true
             lifecycle("camera.exposureReady")
         }
@@ -315,7 +352,11 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
         let faces = request.results ?? []
         guard faces.count == 1, let face = faces.first else {
-            if sequence?.lockAttempt == true && (faces.count > 1 || sequence?.samples.isEmpty == false) {
+            if faces.isEmpty, sequence?.lockAttempt == true, sequence?.samples.isEmpty == false {
+                trackingGap("missing")
+                if sequence?.phase != .rejected { send(.center); return }
+            }
+            if sequence?.lockAttempt == true && (faces.count > 1 || sequence?.phase == .rejected) {
                 failMeasurement("Лицо потеряно или в кадре несколько человек")
                 return
             }
@@ -335,13 +376,13 @@ final class EyeTracking: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         }
         let box = face.boundingBox
         if let lastSeen, now - lastSeen > 0.32 {
-            sequence?.interrupt()
+            trackingGap("frameGap")
             blink.reset()
         }
         lastSeen = now
         trackPosition(box)
         guard box.width > (sequence == nil ? 0.13 : 0.16) else {
-            sequence?.interrupt()
+            trackingGap("distance")
             blink.reset()
             send(.closer)
             return

@@ -179,6 +179,12 @@ final class UnlockModelCache: @unchecked Sendable {
     static let shared = UnlockModelCache()
     private let queue = DispatchQueue(label: "ru.justsurp.EdgePad.unlockModels", qos: .userInitiated)
     private var cached: (URL, RecognizeMe)?
+    private let pressure: DispatchSourceMemoryPressure
+    init() {
+        pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: queue)
+        pressure.setEventHandler { [weak self] in self?.cached = nil }
+        pressure.resume()
+    }
 
     private func load(_ directory: URL, event: (String) -> Void) throws -> RecognizeMe {
         if let (url, model) = cached, url == directory {

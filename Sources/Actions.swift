@@ -58,6 +58,7 @@ final class Pointer {
             return pass
         }
         lock.lock()
+        guard anchor != nil else { lock.unlock(); return pass }
         let active = lease.isActive(at:ProcessInfo.processInfo.systemUptime)
         let currentAnchor = anchor
         if !active {
@@ -98,8 +99,8 @@ final class Pointer {
         [18,19,20,29,30,31,32].contains(kind.rawValue)
     }
 
-    func ensureTap() {
-        guard AXIsProcessTrusted() else { release(); return }
+    func ensureTap(trusted: Bool = AXIsProcessTrusted()) {
+        guard trusted else { release(); return }
         if tap != nil || hidTap != nil {
             if let tap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
             if let hidTap, !CGEvent.tapIsEnabled(tap: hidTap) { CGEvent.tapEnable(tap: hidTap, enable: true) }

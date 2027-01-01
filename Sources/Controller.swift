@@ -155,9 +155,9 @@ final class Controller: ObservableObject {
             updatePermission(trusted: trusted)
             return
         }
-        Tray.shared.checkAccess()
-        Clipboard.shared.check()
-        Pointer.shared.ensureTap()
+        Tray.shared.checkAccess(trusted: trusted)
+        Clipboard.shared.check(trusted: trusted)
+        Pointer.shared.ensureTap(trusted: trusted)
         updateDevices(refreshTouchDevices(nil))
         if owner.expire(at:ProcessInfo.processInfo.systemUptime) || (owner.token != nil && !gestureHoldActive()) { cancel() }
     }
@@ -174,8 +174,8 @@ final class Controller: ObservableObject {
         targetApp = nil
         lockedDirection = nil
         motion = KeyMotion()
-        location = nil
-        active = nil
+        if location != nil { location = nil }
+        if active != nil { active = nil }
         seek = nil
         Pointer.shared.release()
     }
@@ -214,10 +214,8 @@ final class Controller: ObservableObject {
             (!testing && pads.ignores(front?.bundleIdentifier ?? "")) { blocked = true }
         if blocked { Pointer.shared.release(); return }
         gesture.process(p,count:Int(count),enabled:true,width:width,layout:currentLayout,profile:current,surface:surface)
-        // Keep the trackpad locked for the whole hold+contact, even if a palm
-        // briefly cancels zone recognition. Releasing here is what let scrolling leak.
-        if held && count > 0 { Pointer.shared.capture() }
-        else { Pointer.shared.release() }
+        // The hardware callback already renewed the pointer lease for this frame.
+        // Never warp twice or extend a stale lease from the main queue.
         if visible && surface == selectedSurface {
             location = count == 1 ? CGPoint(x:p.x,y:p.y) : nil
             if active != gesture.zone { active = gesture.zone }

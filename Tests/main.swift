@@ -500,3 +500,17 @@ do {
     expect(replacement.update(id: current, now: 4, focused: true, clicked: true) == .start, "continue immediately")
 }
 print("\(tests) checks passed. Half-width timeline motion: \(precise.total) slow, \(rapid.total) fast.")
+
+let trackingReference = FaceProfile(revision: FaceProfile.adaRevision, values: Array(repeating: 1, count: 512))!
+var acquisition = FaceSequence(unlock: trackingReference)!
+func trackingSample(_ time: Double) {
+    acquisition.observe(yaw: 0, at: time, blinked: false) { trackingReference }
+}
+trackingSample(0)
+trackingSample(0.16)
+expect(acquisition.restartTracking() && acquisition.samples.isEmpty, "discard interrupted evidence")
+for t in [0.32, 0.48, 0.64] { trackingSample(t) }
+expect(acquisition.phase != .complete && acquisition.samples.count == 3, "require four fresh frames")
+expect(!acquisition.restartTracking(), "bounded recovery")
+trackingSample(0.8)
+expect(acquisition.phase == .complete, "fresh sequence completes")

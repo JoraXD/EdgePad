@@ -93,8 +93,7 @@ final class Tray: NSObject, ObservableObject {
         updateButton()
         checkAccess()
     }
-    func checkAccess() {
-        let trusted = AXIsProcessTrusted()
+    func checkAccess(trusted: Bool = AXIsProcessTrusted()) {
         guard trusted != access else { return }
         access = trusted
         if enabled && available { refresh() } else { reset() }

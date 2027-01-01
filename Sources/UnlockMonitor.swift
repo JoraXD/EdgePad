@@ -10,6 +10,21 @@ final class UnlockMonitor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "ru.justsurp.EdgePad.lock")
     private let input = SystemLockScreenHIDInputReader()
     private var clock: DispatchSourceTimer?
+    private var fastUntil = 0.0
+
+    // One-shot scheduling lets the display sleep without periodic wakeups.
+    private func transition() {
+        fastUntil = CACurrentMediaTime() + 2
+        tick()
+    }
+    private func scheduleNext() {
+        guard let clock, !asleep else { return }
+        let busy = settling != nil || matched != nil || camera != nil ||
+            (policy.phase != .idle && policy.phase != .spent) || CACurrentMediaTime() < fastUntil
+        let delay = MonitorInterval.milliseconds(busy: busy, compatibility: UnlockSettings.compatibility,
+                                                 waitingForLock: lastSession == "grace")
+        clock.schedule(deadline: .now() + .milliseconds(delay), leeway: .milliseconds(delay == 150 ? 25 : 50))
+    }
     private var policy = UnlockPolicy()
     private var history = LockInputHistory()
     private var camera: EyeTracking?
@@ -71,7 +86,7 @@ final class UnlockMonitor: @unchecked Sendable {
             note(.idle, "Автовход готов. Ожидаю блокировку экрана.")
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.setEventHandler { [weak self] in self?.tick() }
-            timer.schedule(deadline: .now(), repeating: .milliseconds(150), leeway: .milliseconds(25))
+            timer.schedule(deadline: .now())
             clock = timer
             timer.resume()
         }
@@ -80,6 +95,7 @@ final class UnlockMonitor: @unchecked Sendable {
         invalidate()
         queue.async { [self] in
             asleep = true
+            clock?.schedule(deadline: .distantFuture)
             history.suspend()
             if clock != nil {
                 log("monitor.sleep")
@@ -93,14 +109,14 @@ final class UnlockMonitor: @unchecked Sendable {
     func wake() {
         queue.async { [self] in
             asleep = false
-            if clock != nil { log("monitor.wake"); tick() }
+            if clock != nil { log("monitor.wake"); transition() }
         }
     }
     func consoleChanged() {
         queue.async { [self] in
             guard clock != nil else { return }
             log("monitor.consoleChanged")
-            tick()
+            transition()
         }
     }
     func locked() {
@@ -110,13 +126,13 @@ final class UnlockMonitor: @unchecked Sendable {
             guard policy.phase == .idle, settling == nil else { return }
             note(asleep ? .paused : .waiting, asleep ? "Блокировка получена. Ожидаю пробуждение экрана." :
                 "Блокировка получена. Ожидаю подтверждение сеанса macOS.")
-            tick()
+            transition()
         }
     }
     func unlocked() {
         invalidate()
         queue.async { [self] in
-            if clock != nil { log("monitor.unlockNotification"); tick() }
+            if clock != nil { log("monitor.unlockNotification"); transition() }
         }
     }
     private func closeCamera() {
@@ -178,6 +194,7 @@ final class UnlockMonitor: @unchecked Sendable {
     }
     private func tick() {
         guard clock != nil, !asleep else { return }
+        defer { scheduleNext() }
         let state = CurrentLock.snapshot()
         traceSession(state)
         let now = CACurrentMediaTime()

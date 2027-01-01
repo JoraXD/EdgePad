@@ -96,6 +96,21 @@ struct FaceSequence {
         self.blinkFirst = blinkFirst
     }
 
+    private(set) var reacquired = false
+
+    // A short detector dropout may restart acquisition once. Keep the
+    // original mismatch budget and never reuse partial identity evidence.
+    mutating func restartTracking() -> Bool {
+        guard lockAttempt, !reacquired, !samples.isEmpty,
+              phase == .start || phase == .finish, rejection == nil else { return false }
+        reacquired = true
+        samples.removeAll()
+        lastTime = nil
+        lastSample = -.infinity
+        phase = .start
+        return true
+    }
+
     mutating func interrupt() {
         if lockAttempt {
             if !samples.isEmpty { rejection = .trackingInterrupted; phase = .rejected } else { lastTime = nil }
